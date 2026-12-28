@@ -1,4 +1,4 @@
-import re,collections
+import os,re,collections
 from playwright.sync_api import sync_playwright
 R,G,B,K='#c8202f','#14804a','#1d3f8f','#1c1c1c'
 CN='一二三四伍六七八九'
@@ -73,6 +73,38 @@ for i,(t,hs) in enumerate(D):
       x+='<p style="margin-top:3mm;color:#c8202f"><b>✕ Bukan Setengah Seragam</b></p>'+hand('123m 456m 888m '+w('F')+' 55p')+'<p class="c">Pasangan 5 koin adalah motif angka kedua, jadi +3 tidak dihitung.</p>'
       note='Kalau semuanya satu motif tanpa angin atau surat, naik menjadi Seragam Lengkap.'
     o+=(f'<div class="k">'+(f'<h2>{t}</h2>' if first else '')+f'<section><div class="r"><h3>{name}</h3><b class="p">{p} poin</b></div><p>{d}</p>{x}{f"<p class=n>{note}</p>" if note else ""}</section></div>'); first=False
+# Extra points: (group, note, [(name, points, explanation, [example tiles], caption)])
+X=[("Cara menang","Pakai satu baris saja, yang cocok dengan cara Anda menang.",[
+('ZI-MO','+1','Ubin kemenangan diambil sendiri dari dinding, tetapi sudah pernah CHI, PONG, atau KANG dari buangan.','',''),
+('Tangan tertutup','+1','Menang HU dari buangan, tetapi sebelumnya tidak pernah mengambil buangan.','',''),
+('Seluruhnya dari dinding','+3','Tangan tertutup dan ZI-MO. Menggantikan dua poin di atas, jadi bukan 1 + 1 + 3.','','')]),
+("Trio surat dan angin","Kuartet dihitung sama seperti trio. Pasangan saja tidak dapat poin.",[
+('Trio merah','+2','',w('C'),''),('Trio hijau','+1','',w('F'),''),('Trio putih','+1','',w('P'),''),
+('Trio angin meja','+1','Timur di permainan 1 sampai 4, Selatan di permainan 5 sampai 8.',w('E'),'Permainan ke-2, trio Timur = +1'),
+('Trio angin kursi','+1','Angin tempat duduk Anda. Bisa ditambah dengan angin meja.',w('E'),'Permainan ke-2 dan Anda duduk di Timur = 1 + 1 = +2')]),
+("Pasangan","Tidak berlaku di Tujuh Pasangan.",[
+('Pasangan 2 atau 8','+1','Motif apa pun.','22m 88p 88s','Salah satu saja sebagai pasangan = +1')]),
+("Joker","Dua joker sebagai pasangan atau tiga joker sebagai trio menggantikan +1 per joker.",[
+('Tanpa joker','+2','Tidak ada joker di tangan menang. Untuk tangan besar, nilai “tanpa joker” sudah termasuk ini.','',''),
+('Tiap joker','+1','Joker dipakai untuk melengkapi kelompok.','3m,J4萬,5m 7p,7p,J7','Dua joker di kelompok berbeda = +2'),
+('2 joker jadi pasangan','+10','Dua joker menjadi pasangan (mata).','J,J','+10, bukan 10 + 2'),
+('3 joker jadi trio','+20','Tiga joker menjadi satu trio.','J,J,J','+20, bukan 20 + 3')]),
+("Bunga","Nomor kursi: Timur 1, Selatan 2, Barat 3, Utara 4.",[
+('Tiap bunga merah','+1','','fr2,fr3','Dua bunga merah, duduk di Timur = +2'),
+('Bunga nomor kursi','+1','Merah atau hitam, asal nomornya sama dengan kursi Anda.','fb1 fr1','Duduk di Timur: hitam 1 = +1, merah 1 = 1 + 1 = +2'),
+('4 bunga hitam','+3','Menggantikan poin nomor kursi dari bunga hitam.','fb1,fb2,fb3,fb4',''),
+('4 bunga merah','+7','Menggantikan +1 per bunga merah dan nomor kursinya.','fr1,fr2,fr3,fr4',''),
+('Tanpa bunga, surat, dan angin','+2','Ketiganya harus terpenuhi: tidak pernah dapat bunga, dan tidak ada surat maupun angin di tangan menang.','123m 456p 789s 555m 33p','Tanpa bunga = +2')])]
+def ex(s): return '<div class="h">'+''.join('<span class="g">'+''.join(map(tile,parse(g)))+'</span>' for g in s.split())+'</div>' if s else ''
+xo=''
+for i,(t,note,rows) in enumerate(X):
+  xo+=f'<div class="x">'+('<h2>Poin tambahan</h2><p style="margin-bottom:3mm">Ditambahkan ke poin susunan. Semua bisa dijumlahkan, kecuali yang tertulis menggantikan.</p>' if i==0 else '')
+  xo+=f'<h3 class="xh">{t}</h3><p class="n">{note}</p>'+''.join(f'<div class="xr"><div class="r"><b>{n}</b><b class="p">{p}</b></div>{f"<p>{d}</p>" if d else ""}{ex(e)}{f"<p class=c>{c}</p>" if c else ""}</div>' for n,p,d,e,c in rows)+'</div>'
+def total(title,s,pts,m,extra=''):
+  t=sum(v for _,v in pts); return f'<div class="k"><section><h3>{title}</h3>{hand(s)}{extra}'+''.join(f'<div class="r sm"><span>{a}</span><span>+{v}</span></div>' for a,v in pts)+f'<div class="r tot"><b>{t} poin</b><b>{"ZI-MO" if m==8 else "HU"}: {t} × {m} = {t*m}</b></div></section></div>'
+xo+='<div class="k" style="margin-bottom:0"><h2>Contoh hitungan lengkap</h2></div>'+total('Tanpa bunga, ZI-MO, belum pernah ambil buangan','234m 567p 345s 678s 88p',[('4 Deret Urut',2),('Seluruhnya dari dinding',3),('Tanpa joker',2),('Pasangan 8',1),('Tanpa bunga, surat, dan angin',2)],8)
+xo+=total('Duduk di Timur, sudah PONG, menang HU','444m 777p '+w('C')+' 999s 55p',[('4 Trio',3),('Trio merah',2),('Tanpa joker',2),('Bunga merah',1),('Bunga nomor kursi',1)],6,'<p class="c">Bunga yang didapat:</p>'+ex('fr1'))
+xo+='<div class="k"><section><h3>Kuartet: skor langsung, bukan poin</h3><p>Dicatat walaupun tidak menang, dan tidak dikali 6 atau 8.</p><div class="r sm"><span>Kuartet tertutup (semua dari dinding)</span><span>+6 skor</span></div><div class="r sm"><span>Kuartet terbuka (dari buangan atau PONG)</span><span>+3 skor</span></div></section></div>'
 key=''.join(f'<div class="ky"><b>{a}</b>{"".join(tile(t) for t in ts)}</div>' for a,ts in [('Aksara',parse('123456789m')),('Koin',parse('123456789p')),('Bambu',parse('123456789s')),('Angin',list('ESWN')),('Surat',list('CFP')),('Joker',['J'])])
 html=f'''<html lang="id"><title>Tangan Menang Majiang ORAMA 108</title><style>
 @page{{size:A5;margin:10mm 9mm 12mm}}*{{box-sizing:border-box}}body{{margin:0;font:10pt/1.4 Inter,"Noto Sans CJK SC";color:#1c1c1c}}
@@ -81,12 +113,12 @@ h1{{font-size:20pt;line-height:1.15;margin:0 0 2mm}}h2{{font-size:14pt;margin:0 
 .k{{break-inside:avoid;margin-bottom:5mm}}section{{border-top:1px solid #bbb;padding-top:2.5mm}}.r{{display:flex;justify-content:space-between;align-items:baseline}}.p{{color:{R};font-size:11pt}}
 .h{{display:flex;flex-wrap:wrap;gap:1.5mm 2.2mm;margin:2.5mm 0 1mm}}.g{{display:flex;gap:.3mm}}.t{{width:8.3mm;display:block}}
 .c{{font-size:9pt}}.hu{{white-space:nowrap;color:#555;margin-left:2mm}}.n{{font-size:9pt;color:#555}}.ky{{display:flex;align-items:center;gap:.6mm;margin:1.6mm 0}}.ky b{{width:17mm}}li{{margin:1mm 0}}ul{{padding-left:5mm;margin:2mm 0}}
-.br{{break-after:page}}</style><div class="br"><h1>Tangan Menang Majiang ORAMA 108</h1><p>Semua susunan menang, dengan contoh ubin dan hitungan poinnya.</p>
+.x{{margin-bottom:4mm}}.x:first-of-type{{break-before:page}}.xh{{color:{G};margin-top:2mm;break-after:avoid}}.xh+p{{break-after:avoid}}.xr{{break-inside:avoid;border-top:1px solid #ccc;padding:1.6mm 0}}.xr p{{margin:.5mm 0}}.xr .h{{margin:1.3mm 0 .5mm}}.sm{{font-size:9.5pt;padding:.6mm 0;border-bottom:1px solid #e3e3e3}}.tot{{padding-top:1.5mm}}.br{{break-after:page}}</style><div class="br"><h1>Tangan Menang Majiang ORAMA 108</h1><p>Semua susunan menang, poin tambahan, contoh ubin, dan hitungannya.</p>
 <h2 style="margin-top:5mm">Kenali ubinnya</h2>{key}<h2 style="margin-top:5mm">Cara membaca</h2><ul>
 <li>Bentuk umum: <b>4 kelompok + 1 pasangan</b> = 14 ubin.</li><li>Poin seperti <b>15 / 25</b> berarti dengan joker / tanpa joker.</li>
 <li>Skor: menang dari buangan (HU) = poin × 6. Ambil sendiri (ZI-MO) = poin × 8.</li>
 <li>Hitungan contoh memakai HU dan belum termasuk bunga, angin meja/kursi, atau poin “tanpa bunga, surat, dan angin”. Tangan tertutup hanya dihitung pada tangan yang pasti tertutup.</li>
-<li>Tingkat lanjutan butuh minimal 5 poin untuk menang.</li></ul><p class="n">Dirangkum dari Panduan Lengkap Peraturan Poin 108 PB ORAMA, Versi 1 (November 2026). Contoh ubin disusun sendiri. Bukan dokumen resmi; keputusan wasit yang berlaku.</p></div>{o}</html>'''
+<li>Tingkat lanjutan butuh minimal 5 poin untuk menang.</li></ul><p class="n">Dirangkum dari Panduan Lengkap Peraturan Poin 108 PB ORAMA, Versi 1 (November 2026), dan ringkasan Versi Kejuaraan 2026 di majiang.id. Contoh ubin disusun sendiri. Bukan dokumen resmi; keputusan wasit yang berlaku.</p></div>{o}<div>{xo}</div></html>'''
 with sync_playwright() as pw:
-  b=pw.chromium.launch(executable_path='/usr/bin/google-chrome'); g=b.new_page(); g.set_content(html); g.wait_for_timeout(500)
+  b=pw.chromium.launch(executable_path=next((p for p in ('/usr/bin/google-chrome','/opt/pw-browsers/chromium') if os.path.exists(p)),None)); g=b.new_page(); g.set_content(html); g.wait_for_timeout(500)
   g.pdf(path='Tangan Menang Majiang ORAMA 108.pdf',prefer_css_page_size=True,print_background=True,display_header_footer=True,header_template='<i></i>',footer_template='<div style="font-size:8px;width:100%;text-align:center;color:#666"><span class="pageNumber"></span> / <span class="totalPages"></span></div>'); b.close()
