@@ -25,13 +25,20 @@ export function playRound(keys, seed, rules = RULES, defs = BOTS, onEvent) {
   }
   return { scores, games };
 }
+/** Place in the round. Ties go to most wins, then to fewest winning tiles fed. */
+export function place(scores, games, s) {
+  const key = i => [scores[i], games.filter(g => g.winner === i).length, -games.filter(g => g.type === 'hu' && g.from === i).length];
+  const me = key(s); let rank = 1, tied = 1;
+  for (let i = 0; i < 4; i++) if (i !== s) { const k = key(i), d = k[0] - me[0] || k[1] - me[1] || k[2] - me[2]; if (d > 0) rank++; else if (!d) tied++; }
+  return { rank, tied };
+}
 export function addRound(stats, keys, { scores, games }) {
   keys.forEach((k, s) => {
     const a = stats[k] ||= blank(), mine = scores[s];
     a.rounds++; a.score += mine; a.score2 += mine * mine;
-    const above = scores.filter(x => x > mine).length, tied = scores.filter(x => x === mine).length;
-    if (!above) a.first += 1 / tied;
-    a.rank += above + (tied + 1) / 2;
+    const { rank, tied } = place(scores, games, s);
+    if (rank === 1) a.first += 1 / tied;
+    a.rank += rank + (tied - 1) / 2;
     for (const g of games) {
       a.games++; a.quad += g.quads[s];
       if (g.type === 'draw') a.draws++;

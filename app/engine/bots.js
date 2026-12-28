@@ -85,9 +85,11 @@ export class View {
       const left = g.rules.games - g.gameNo, best = Math.max(...g.scores.filter((_, s) => s !== seat)), lead = g.scores[seat] - best;
       if (left <= 4) this.pow = lead > 60 * left ? 0.5 : lead < -45 * left ? 1.7 : 1;
     }
-    let red = 0, black = 0, own = 0;
-    for (const f of p.flowers) { if (f < 38) red++; else black++; if ((f - 34) % 4 === p.wind) own++; }
-    this.fl = (red === 4 ? 7 : red) + (black === 4 ? 3 : 0) + own;
+    this.fl = 0; // points already certain from flowers
+    for (const from of [34, 38]) {
+      const n = p.flowers.filter(f => f >= from && f < from + 4).length;
+      this.fl += n === 4 ? (from === 34 ? 7 : 3) : (from === 34 ? n : 0) + (p.flowers.includes(from + p.wind) ? 1 : 0);
+    }
   }
   val(t) { return t === 31 ? 2 : t > 31 ? 1 : t >= 27 ? (t === 27 + this.p.wind ? 1 : 0) + (t === 27 + this.g.tableWind ? 1 : 0) : 0; }
   worth(points) { return points <= 0 ? 0 : Math.pow(points * 6.8, this.pow) * Math.pow(45, 1 - this.pow); }
@@ -142,13 +144,13 @@ export class View {
     const dPairs = melds.length ? 99 : pairsMissing(c) - J, dOrph = melds.length ? 99 : orphansMissing(c) - J;
 
     // one tile away: use the real score of every winning tile
-    if (Math.min(dAny, dPairs, dOrph) <= 1) {
+    if (Math.min(dAny, dPairs, dOrph) <= 1 || J === 3) {
       const hand = { c, j: J, melds, zimo: false, seat: p.wind, table: this.g.tableWind, flowers: p.flowers };
       const lose = 3 * st.claim; let own = 0, others = 0, value = 0, acc = 0; const tiles = [];
       const test = (t, n) => {
         if (!n) return;
         if (t === 99) hand.j++; else c[t]++;
-        if (distance(c, hand.j, melds.length) === 0) {
+        if (hand.j === 4 || distance(c, hand.j, melds.length) === 0) {
           hand.zimo = true; const z = score(hand, this.g.rules);
           hand.zimo = false; const u = t === 99 ? null : score(hand, this.g.rules);
           if (z && z.points >= this.min) { own += n; value += n * this.worth(z.points * 1.18); }
@@ -158,7 +160,7 @@ export class View {
         if (t === 99) hand.j--; else c[t]--;
       };
       for (let t = 0; t < 34; t++) if (c[t] < 4) test(t, this.rem[t]);
-      if (J < 3) test(99, this.remJ);
+      test(99, this.remJ);
       const w = own + lose * others;
       if (w > 0) {
         const r = Math.min(0.9, w / this.unseen); let P1 = 0, stay = 1;
@@ -214,8 +216,8 @@ export class View {
     };
     honors('dragons', 31, 3, 6 + jk + extra, (J ? 20 + J : 30) + extra, 5);
     honors('winds', 27, 4, (J ? 28 + J : 38) + extra, (J ? 33 + J : 43) + extra, 7);
-    if (J === 2) { const d = missing(h, MODE.any, k, 0); if (d <= near) consider('jpair', 'any', d, 12 + honorPts + extra, tableAcc(MODE.any, k, 0)); }
-    if (J === 3 && k > 0) { const d = missing(h, MODE.any, k - 1, 1); if (d <= near + 1) consider('jtrio', 'any', d, 23 + honorPts + extra, tableAcc(MODE.any, k - 1, 1)); }
+    if (J === 2) { const d = missing(h, MODE.any, k, 0); if (d <= near) consider('jpair', 'any', d, 10 + honorPts + extra, tableAcc(MODE.any, k, 0)); }
+    if (J === 3 && k > 0) { const d = missing(h, MODE.any, k - 1, 1); if (d <= near + 1) consider('jtrio', 'any', d, 20 + honorPts + extra, tableAcc(MODE.any, k - 1, 1)); }
 
     if (!out.length) return { ev: 0, plan: 'any', d: Math.max(1, dAny), acc: 0, tiles: [], pts: 0, plans: out };
     let b = out[0]; for (const o of out) if (o.ev > b.ev) b = o;

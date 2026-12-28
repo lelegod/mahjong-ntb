@@ -5,7 +5,7 @@ import { Match } from './match.js';
 import { label, parse, WINDS } from './engine/tiles.js';
 import { RULES } from './engine/rules.js';
 import { BOTS, planLabel } from './engine/bots.js';
-import { summary, tournament, mainHand } from './engine/sim.js';
+import { summary, tournament, mainHand, place } from './engine/sim.js';
 
 const $ = s => document.querySelector(s), view = $('#view'), sheet = $('#sheet');
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -28,6 +28,7 @@ const set = { table: 'campur', level: 'lanjutan', mode: 'latihan', speed: 550, s
 setSound(set.sound);
 let match = null, playing = false, timer = 0, clock = 0, sel = -1, coach = store.get('coach', false), shout = null, drop = false;
 let analysis = null;
+let arr = [], manual = false, drag = null, pending = false, swallow = false; // arr: the hand as shown, 'J' = joker
 
 // ---------- game flow ----------
 function newRound() {
@@ -36,7 +37,7 @@ function newRound() {
   begin(new Match({ seed: 1e6 + Math.random() * 1e6 | 0, bots, level: set.level, mode: set.mode, hidden: set.table === 'rahasia', dealer: Math.random() * 4 | 0, at: Date.now() }));
 }
 function begin(m) {
-  match = m; m.hooks.event = onEvent; m.start(); playing = true; shout = null;
+  match = m; manual = false; m.hooks.event = onEvent; m.start(); playing = true; shout = null;
   while (m.replaying) { // walk through finished games and decisions without drawing them
     const s = m.advance();
     if (s === 'you' || s === 'end' && (!m.answers[m.gameNo + 1] || !m.next())) m.replaying = false;
@@ -67,7 +68,7 @@ function act(a) {
 function startClock() {
   clearInterval(clock);
   if (match.cfg.mode !== 'tanding') return;
-  let end = Date.now() + (match.cfg.level === 'pemula' ? 8000 : 5000), span = end - Date.now();
+  let end = Date.now() + (match.q.type === 'claim' ? 3000 : match.cfg.level === 'pemula' ? 8000 : 5000), span = end - Date.now();
   match.ext ??= {}; match.ext[match.gameNo] ??= 2;
   match.extend = () => { if (match.ext[match.gameNo] > 0) { match.ext[match.gameNo]--; end += 15000; span = end - Date.now(); drawTable(); } };
   clock = setInterval(() => {
@@ -75,13 +76,29 @@ function startClock() {
     if (left > 0) return;
     clearInterval(clock); const q = match.q, p = q.g.players[0];
     if (q.type === 'claim') act({ a: 'pass' });
-    else act({ a: 'discard', t: p.last >= 0 && p.last < 34 && p.c[p.last] ? p.last : [...p.c].findLastIndex(x => x) });
+    else {
+      const again = match.answers.flat().some(a => a.slow); // the first time is a warning, after that the hand is dead
+      if (!again) shout = { seat: 0, text: 'Terlambat!', bad: true };
+      act({ a: 'discard', slow: true, late: again, t: p.last >= 0 && p.last < 34 && p.c[p.last] ? p.last : [...p.c].findLastIndex(x => x) });
+    }
   }, 100);
 }
-const stop = () => { playing = false; clearTimeout(timer); clearInterval(clock); };
+const stop = () => { stopDrag(); playing = false; clearTimeout(timer); clearInterval(clock); };
 
 // ---------- the table ----------
 const handList = p => { const h = []; for (let t = 0; t < 34; t++) for (let i = 0; i < p.c[t]; i++) h.push(t); return h; };
+/** Keeps the player's own order once they have moved a tile; until then the hand is sorted with the new tile last. */
+function arrange(p, drawn) {
+  const have = [...Array(p.j).fill('J'), ...handList(p)];
+  if (!manual) {
+    arr = have; const i = drawn ? arr.lastIndexOf(p.last) : -1;
+    if (i >= 0) arr.push(...arr.splice(i, 1));
+    return;
+  }
+  const left = [...have], keep = arr.filter(x => { const i = left.indexOf(x); if (i < 0) return false; left.splice(i, 1); return true; });
+  arr = [...keep, ...left];
+}
+const throwAt = i => { const t = arr[i]; if (manual) arr.splice(i, 1); act({ a: 'discard', t }); };
 const meldTiles = m => (m.k === 'chi' ? [m.t, m.t + 1, m.t + 2] : Array(m.k === 'kang' ? 4 : 3).fill(m.t)).map((t, i) => m.concealed && (i === 0 || i === 3) ? tile('back') : tile(t)).join('');
 const melds = p => `<div class="melds">${p.melds.map(m => `<span>${meldTiles(m)}</span>`).join('')}${p.flowers.length ? `<span class="fl">${p.flowers.map(t => tile(t)).join('')}</span>` : ''}</div>`;
 const river = (p, g, side) => {
@@ -89,7 +106,7 @@ const river = (p, g, side) => {
   return `<div class="river ${side}">${p.discards.map((t, i) => t < 0 ? '' : `<span class="${i === last ? 'new' + (drop ? ' drop' : '') : ''}">${tile(t)}</span>`).join('')}</div>`;
 };
 const botKey = (m, s, open) => s === 0 ? 'you' : m.cfg.hidden && !open ? 'hidden' : m.cfg.bots[s - 1];
-const seat = (p, m, on) => `<div class="seat ${on ? 'on' : ''} ${p.dead ? 'dead' : ''}" aria-label="${NICK[p.seat]}, ${WINDS[p.wind]}, skor ${m.scores[p.seat]}">${av(botKey(m, p.seat))}<span class="wind ${p.wind ? '' : 'e'}">${'東南西北'[p.wind]}</span><em>${m.scores[p.seat]}</em></div>`;
+const seat = (p, m, on) => `<div class="seat ${on ? 'on' : ''} ${p.dead ? 'dead' : ''}" aria-label="${NICK[p.seat]}, ${WINDS[p.wind]}, skor ${m.scores[p.seat]}">${av(botKey(m, p.seat))}<em>${m.scores[p.seat]}</em><small class="${p.wind ? '' : 'dealer'}">${WINDS[p.wind]}</small></div>`;
 function hintText(o) {
   if (o.a === 'zimo' || o.a === 'hu') return 'Menang!';
   const what = { discard: '', pass: 'Lewat', chi: 'CHI', pong: 'PONG', kang: 'KANG' }[o.a];
@@ -98,12 +115,13 @@ function hintText(o) {
 }
 function drawTable() {
   if (!match || location.hash.slice(1) && location.hash !== '#main') return;
+  if (drag?.ghost) { pending = true; return; } // do not pull the tile out from under the finger
   document.body.classList.add('playing');
   const m = match, g = m.g, P = g.players, me = P[0], q = m.q, train = m.cfg.mode === 'latihan';
   const now = q ? 0 : g.over ? -1 : m.step.value?.type === 'turn' ? m.step.value.seat : g.last ? g.last.from : g.dealer;
-  const tip = q && train && coach && !me.dead ? m.advice()[0] : null, list = handList(me);
+  const tip = q && train && coach && !me.dead ? m.advice()[0] : null;
   const drawn = q?.type === 'turn' && me.last >= 0 && me.last < 34;
-  if (drawn) { const i = list.indexOf(me.last); if (i >= 0) { list.splice(i, 1); list.push(me.last); } } // the new tile sits last
+  arrange(me, drawn);
   let b = '';
   const win = (s, name, a) => `<button class="go" data-do="${a}" ${train && !q.canWin ? 'disabled' : ''}>${name}${train ? ` ${s.points}${q.canWin ? '' : ` / ${m.rules.minPoints}`}` : ''}</button>`;
   if (q?.type === 'claim') {
@@ -118,8 +136,9 @@ function drawTable() {
     if (sel >= 0) b += '<button class="go" data-do="throw">Buang</button>';
   }
   if (tip && (q.type === 'claim' || !b)) b = (q.type === 'claim' ? '' : `<span class="hint" role="status">${icon.bulb}${hintText(tip)}</span>`) + b;
+  if (!b && q && !me.dead && !store.get('moved', false)) b = '<span class="hint">Geser ubin untuk menyusun</span>';
   if (!b && me.dead) b = '<span class="hint">Tangan mati</span>'; else if (!b && me.passed && !q) b = '<span class="hint">HU ditutup dulu</span>';
-  const right = q && !train ? `<button data-do="extend" aria-label="Tambah 15 detik, sisa ${m.ext?.[m.gameNo] ?? 2}" ${m.ext?.[m.gameNo] === 0 ? 'disabled' : ''}>${icon.clock}</button>`
+  const right = q?.type === 'turn' && !train ? `<button data-do="extend" aria-label="Tambah 15 detik, sisa ${m.ext?.[m.gameNo] ?? 2}" ${m.ext?.[m.gameNo] === 0 ? 'disabled' : ''}>${icon.clock}</button>`
     : train ? `<button data-do="coach" class="${coach ? 'lit' : ''}" aria-label="Saran" aria-pressed="${coach}">${icon.bulb}</button>` : '';
   view.innerHTML = `<div class="table ${q ? '' : 'wait'}">
   <div class="top"><button data-do="menu" aria-label="Jeda">${icon.pause}</button><div class="pips" aria-label="Permainan ${m.gameNo + 1} dari ${m.rules.games}">${Array.from({ length: m.rules.games }, (_, i) => `<i class="${i < m.gameNo ? 'done' : i === m.gameNo ? 'now' : ''}"></i>`).join('')}</div><div class="joker">Joker ${tile(g.joker, true)}</div></div>
@@ -129,8 +148,8 @@ function drawTable() {
     <div class="side">${seat(P[1], m, now === 1)}${melds(P[1])}</div></div>
   <div class="me">${!train && q ? '<div class="clock"><i></i></div>' : ''}<div class="act ${q?.chi?.length > 1 ? 'many' : ''}">${b}</div>
     ${tip && q.type === 'claim' ? `<div class="act" style="min-height:0"><span class="hint" role="status">${icon.bulb}${hintText(tip)}</span></div>` : ''}
-    <div class="mine">${seat(me, m, now === 0)}${melds(me)}${right}</div>
-    <div class="hand">${Array(me.j).fill(`<button disabled aria-label="Joker">${tile(g.joker, true)}</button>`).join('')}${list.map((t, i) => `<button data-i="${i}" data-tile="${t}" aria-label="${label(t)}" class="${i === sel ? 'sel' : ''} ${tip?.a === 'discard' && tip.t === t && list.indexOf(t) === i ? 'tip' : ''} ${drawn && sel < 0 && i === list.length - 1 ? 'new' : ''}" ${q?.type === 'turn' ? '' : 'disabled'}>${tile(t)}</button>`).join('')}</div></div>
+    <div class="mine">${seat(me, m, now === 0)}${melds(me)}${manual ? `<button data-do="sort" aria-label="Urutkan ubin">${icon.sort}</button>` : ''}${right}</div>
+    <div class="hand">${arr.map((t, i) => `<button data-i="${i}" aria-label="${t === 'J' ? 'Joker' : label(t)}" aria-disabled="${q?.type !== 'turn' || t === 'J'}" class="${i === sel ? 'sel' : ''} ${tip?.a === 'discard' && arr.indexOf(tip.t) === i ? 'tip' : ''} ${drawn && sel < 0 && i === arr.lastIndexOf(me.last) ? 'new' : ''}">${t === 'J' ? tile(g.joker, true) : tile(t)}</button>`).join('')}</div></div>
   ${shout ? `<div class="shout s${shout.seat} ${shout.bad ? 'bad' : ''}" role="status">${shout.text}</div>` : ''}</div>`;
   shout = null; drop = false;
 }
@@ -138,13 +157,49 @@ addEventListener('pointerdown', wake, true);
 view.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   const d = b.dataset;
-  if (d.i !== undefined && match?.q?.type === 'turn') { if (sel === +d.i) return act({ a: 'discard', t: +d.tile }); sel = +d.i; play('pick'); return drawTable(); }
-  if (d.do === 'throw') { const t = $('.hand .sel'); if (t) act({ a: 'discard', t: +t.dataset.tile }); return; }
+  if (d.i !== undefined) {
+    if (swallow || match?.q?.type !== 'turn' || arr[d.i] === 'J') return;
+    if (sel === +d.i) return throwAt(sel);
+    sel = +d.i; play('pick'); return drawTable();
+  }
+  if (d.do === 'throw') { if (sel >= 0) throwAt(sel); return; }
   if (['hu', 'pong', 'pass', 'zimo'].includes(d.do)) return act({ a: d.do });
   if (d.do === 'kang') return act(match.q.type === 'turn' ? { a: 'kang', t: +d.t } : { a: 'kang' });
   if (d.do === 'chi') return act({ a: 'chi', s: +d.s });
   handlers[d.do]?.(d, b);
 });
+
+// drag a tile to rearrange the hand; works while others play too
+view.addEventListener('pointerdown', e => {
+  swallow = false; const el = e.target.closest('.hand button');
+  if (el && !drag && e.isPrimary && !e.button) drag = { el, id: e.pointerId, x: e.clientX, y: e.clientY, from: +el.dataset.i, to: +el.dataset.i };
+});
+addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (!drag.ghost) {
+    if (Math.hypot(dx, dy) < 9) return;
+    if (!drag.el.isConnected) { drag = null; return; } // the table was redrawn before the finger moved
+    drag.tiles = [...document.querySelectorAll('.hand button')]; drag.slots = drag.tiles.map(x => x.getBoundingClientRect());
+    const r = drag.slots[drag.from]; drag.ghost = drag.el.cloneNode(true); drag.ghost.className = 'ghost'; drag.ghost.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px`;
+    document.body.append(drag.ghost); drag.el.classList.add('held'); play('pick');
+  }
+  drag.ghost.style.transform = `translate(${dx}px,${dy}px) scale(1.12)`;
+  let to = drag.to, near = Infinity;
+  drag.slots.forEach((r, i) => { const d = Math.hypot(r.left + r.width / 2 - e.clientX, r.top + r.height / 2 - e.clientY); if (d < near) { near = d; to = i; } });
+  if (to === drag.to) return;
+  drag.to = to; // CSS order moves the others aside without touching the page structure
+  drag.tiles.forEach((x, i) => { x.style.order = i === drag.from ? to : i > drag.from && i <= to ? i - 1 : i < drag.from && i >= to ? i + 1 : i; });
+});
+const endDrag = e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const { ghost, from, to } = drag; drag = null; if (!ghost) return;
+  ghost.remove(); swallow = true;
+  if (e.type === 'pointerup' && from !== to) { arr.splice(to, 0, ...arr.splice(from, 1)); manual = true; sel = -1; store.set('moved', true); play('tile'); }
+  if (playing || pending) { pending = false; drawTable(); }
+};
+addEventListener('pointerup', endDrag); addEventListener('pointercancel', endDrag);
+const stopDrag = () => { drag?.ghost?.remove(); drag = null; pending = false; };
 
 // ---------- result sheets ----------
 const showSheet = html => { sheet.innerHTML = `<div>${html}</div>`; sheet.hidden = false; };
@@ -159,7 +214,7 @@ const sheetDo = {
   close() { sheet.hidden = true; },
   quit() { stop(); match = null; store.del('round'); route(); },
   leave() { stop(); if (match) store.set('round', match.save()); match = null; route(); },
-  next() { sheet.hidden = true; if (match.next()) { store.set('round', match.save()); playing = true; drawTable(); loop(); } else finishRound(); },
+  next() { sheet.hidden = true; manual = false; if (match.next()) { store.set('round', match.save()); playing = true; drawTable(); loop(); } else finishRound(); },
   again() { sheet.hidden = true; newRound(); },
   home() { match = null; route(); },
 };
@@ -177,7 +232,7 @@ function finishGame() {
   <div class="foot"><button class="go big" data-do="next">${last ? 'Hasil babak' : 'Lanjut'}</button></div>`);
 }
 function finishRound() {
-  stop(); const m = match, s = m.scores, rank = 1 + s.filter(x => x > s[0]).length;
+  stop(); const m = match, s = m.scores, rank = place(s, m.games, 0).rank;
   const round = { id: m.cfg.at + '-' + m.cfg.seed, at: m.cfg.at, level: m.cfg.level, mode: m.cfg.mode, bots: m.cfg.bots, scores: [...s], rank,
     games: m.games.map(g => ({ ...g, hand: g.winner === 0 ? mainHand(g.items) : null, items: undefined })) };
   const all = store.get('rounds', []); if (!all.some(x => x.id === round.id)) all.push(round); store.set('rounds', all); store.del('round'); sync();
@@ -198,7 +253,7 @@ function home() {
   <div>${saved ? `<button class="go big" data-do="resume">${icon.play}Lanjutkan</button><button data-do="start" style="width:100%;margin-top:10px">Babak baru</button>` : `<button class="go big" data-do="start">${icon.play}Main</button>`}</div></div>`;
 }
 const handlers = {
-  menu, extend() { match.extend?.(); }, coach() { coach = !coach; store.set('coach', coach); drawTable(); },
+  menu, sort() { manual = false; drawTable(); }, extend() { match.extend?.(); }, coach() { coach = !coach; store.set('coach', coach); drawTable(); },
   set(d) { set[d.k] = d.v; store.set('set', set); const y = view.scrollTop; home(); view.scrollTop = y; },
   start() { store.del('round'); newRound(); },
   resume() { try { const s = store.get('round'); begin(new Match(s.cfg, s)); } catch (e) { console.error(e); match = null; store.del('round'); route(); } },
@@ -284,7 +339,7 @@ function guide() {
   <h2>Tambahan</h2><div class="chips">${EXTRA.map(([a, v]) => `<span>${a} <b>+${v}</b></span>`).join('')}</div>
   <h2>Susunan</h2><p class="soft sm">Dua angka: dengan joker / tanpa joker</p>${HANDS.map(([n, p, h]) => `<div class="rule"><header>${n}<b>${p}</b></header>${h ? `<div class="show">${parse(h).map(t => `<span>${tile(t)}</span>`).join('')}</div>` : ''}</div>`).join('')}
   <details><summary>Aturan yang belum pasti</summary><p class="soft sm">Tebakan simulator. Tanyakan ke wasit.</p><ul>
-  <li>Timur pindah tiap permainan, juga kalau menang.</li><li>Angin meja: Timur di permainan 1 sampai 4, lalu Selatan.</li><li>2 joker jadi pasangan tetap dapat +1 per joker.</li><li>4 bunga merah +7 menggantikan +1 per bunga.</li><li>Ubin joker selalu dihitung joker.</li><li>Dua orang bisa HU: giliran terdekat menang.</li><li>KANG tambahan tidak bisa di-HU lawan.</li><li>Susunan yang cocok bersamaan dijumlahkan.</li></ul></details></div>`;
+  <li>Tangan besar tanpa joker: apakah masih dapat +2 Tanpa joker? Di sini tidak.</li><li>Setelah melewatkan HU: semua HU ditutup sampai giliran Anda selesai, atau hanya ubin itu? Di sini semua.</li><li>Ubin joker selalu dihitung joker, juga saat dipakai sebagai dirinya sendiri.</li><li>Ubin yang ditambahkan ke PONG tidak bisa di-HU lawan.</li></ul></details></div>`;
 }
 const PAGES = [['main', 'Main', icon.play], ['simulasi', 'Simulasi', icon.chart], ['riwayat', 'Riwayat', icon.trophy], ['panduan', 'Poin', icon.book]];
 $('#nav').innerHTML = PAGES.map(([k, n, i]) => `<a href="#${k}">${i}${n}</a>`).join('');

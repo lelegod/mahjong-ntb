@@ -48,6 +48,13 @@ Put it behind HTTPS, then enter the address and key in the app under Riwayat. `P
 
 `app/` web app, `app/engine/` rules, scoring and bots (shared by app, tools and server), `tools/` command line, `server/` backend, `docs/` handover, study sheet and findings.
 
-## Rules still to confirm
+## Rules
 
-The official rulebook is not in this repository. Points and payouts follow `docs/handover.md`; everything marked "assumed" in `app/engine/rules.js` needs checking against the rulebook or with a referee.
+`app/engine/rules.js` lists each rule with its source: the handover notes, or the summary of the official Versi Kejuaraan 2026 at <https://majiang.id/aturan/olahraga-orama/> (an independent site). The official rulebook itself is not in this repository.
+
+Still to confirm with a referee:
+
+1. Do big hands without a joker (Seragam Lengkap and up) also earn +2 "Tanpa joker"? The study sheet says no; the majiang.id table excludes it only for Tujuh Pasangan. Here: no. Try the other with `--noJokerOnBig true`.
+2. After passing a HU, is only that tile blocked or every HU until your next turn ends? majiang.id states both. Here: every HU.
+3. Does a joker tile used as itself still count as a joker? Here: yes.
+4. Can a tile added to a PONG be taken for HU? Here: no.

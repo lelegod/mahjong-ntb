@@ -22,10 +22,10 @@ function readPoints(h, gk, gt, gj, n, pt, pj, common, R, items) {
   const anyHonor = honors > 0 || pairHonor, oneSuit = suits === 1 || suits === 2 || suits === 4, J = h.j;
   const big = (name, a, b) => { bigHand = true; add(name + (J ? ' (dengan joker)' : ' (tanpa joker)'), J ? a : b); };
   let bigHand = false;
-  const allHonor = suits === 0, bigWinds = winds === 4;
+  const allHonor = suits === 0, bigWinds = winds === 4, smallWinds = winds === 3 && pt >= 27 && pt < 31;
   if (quads === 4) big('Semua Kuartet', 40, 50);
   if (bigWinds) big('Empat Angin Besar', 30, 40);
-  else if (winds === 3 && pt >= 27 && pt < 31) big('Empat Angin Kecil', 25, 35);
+  else if (smallWinds) big('Empat Angin Kecil', 25, 35);
   if (dragons === 3) big('Tiga Surat Besar', 20, 30);
   else if (dragons === 2 && pt >= 31) add('Tiga Surat Kecil', 3);
   if (allHonor) big('Semua Angin/Surat', 20, 30);
@@ -47,16 +47,18 @@ function readPoints(h, gk, gt, gj, n, pt, pj, common, R, items) {
     const t = gt[i];
     if (t >= 31) { if (dragons < 3) add('Trio ' + ['merah', 'hijau', 'putih'][t - 31], t === 31 ? 2 : 1); }
     else {
+      if (smallWinds || bigWinds) continue;
       if (t === 27 + h.table) add('Trio angin meja', 1);
       if (t === 27 + h.seat) add('Trio angin kursi', 1);
     }
   }
-  if (pt < 27 && (pt % 9 === 1 || pt % 9 === 7)) add('Pasangan ' + (pt % 9 + 1), 1);
-  let special = 0;
-  if (pj === 2) { add('2 joker jadi pasangan', 10); special += 2; }
-  for (let i = 0; i < n; i++) if (gj[i] === 3) { add('3 joker jadi trio', 20); special += 3; }
-  if (J) { const e = R.jokerPairKeepsEach ? J : J - special; if (e) add(J + ' joker', e); }
-  else if (!bigHand) add('Tanpa joker', 2);
+  if (pj < 2 && pt < 27 && (pt % 9 === 1 || pt % 9 === 7)) add('Pasangan ' + (pt % 9 + 1), 1);
+  let special = false;
+  if (pj === 2) { add('2 joker jadi pasangan', 10); special = true; }
+  for (let i = 0; i < n; i++) if (gj[i] === 3) { add('3 joker jadi trio', 20); special = true; }
+  if (J === 4) add('4 Joker', 10);
+  else if (J) { if (!special) add(J + ' joker', J); }
+  else if (!bigHand || R.noJokerOnBig) add('Tanpa joker', 2);
   if (!anyHonor && !h.flowers.length) add('Tanpa bunga, surat, dan angin', 2);
   if (items) for (const x of common.items) items.push(x);
   return p + common.p;
@@ -75,11 +77,15 @@ function commonPoints(h, R, closed) {
   const items = [];
   if (closed && h.zimo) items.push(['Seluruhnya dari dinding', 3]);
   else { if (h.zimo) items.push(['ZI-MO', 1]); if (closed) items.push(['Tangan tertutup', 1]); }
-  let red = 0, black = 0, own = 0;
-  for (const f of h.flowers) { if (f < 38) red++; else black++; if ((f - 34) % 4 === h.seat) own++; }
-  if (red === 4) items.push(['4 bunga merah', R.allRedReplacesEach ? 7 : 11]); else if (red) items.push([red + ' bunga merah', red]);
-  if (black === 4) items.push(['4 bunga hitam', 3]);
-  if (own) items.push(['Bunga kursi sendiri', own]);
+  let red = 0, black = 0, ownRed = 0, ownBlack = 0;
+  for (const f of h.flowers) { const own = (f - 34) % 4 === h.seat; if (f < 38) { red++; if (own) ownRed++; } else { black++; if (own) ownBlack++; } }
+  if (red + black === 8) items.push(['8 Bunga Lengkap', 10]);
+  else {
+    if (red === 4) items.push(['4 bunga merah', 7]); else if (red) items.push([red + ' bunga merah', red]);
+    if (black === 4) items.push(['4 bunga hitam', 3]);
+    const own = (red < 4 ? ownRed : 0) + (black < 4 ? ownBlack : 0);
+    if (own) items.push(['Bunga kursi sendiri', own]);
+  }
   let p = 0; for (const x of items) p += x[1];
   return { items, p };
 }
@@ -142,9 +148,8 @@ export function score(h, R = RULES, detail = false) {
       else if (term && !hon) it.push(['Semua Terminal', J ? 20 : 30]);
       else if (term) it.push(['Campuran Terminal', 3]);
       if (suits === 1 || suits === 2 || suits === 4) it.push(hon ? ['Setengah Seragam', 3] : ['Seragam Lengkap', J ? 15 : 25]);
-      const jp = (J - odd) / 2;
-      if (jp) it.push(['2 joker jadi pasangan', 10 * jp]);
-      if (J) { const e = R.jokerPairKeepsEach ? J : odd; if (e) it.push([J + ' joker', e]); }
+      if (J > odd) it.push(['2 joker jadi pasangan', 10]);
+      if (J === 4) it.push(['4 Joker', 10]); else if (J && J === odd) it.push([J + ' joker', J]);
       if (!hon && !h.flowers.length) it.push(['Tanpa bunga, surat, dan angin', 2]);
       let p = common.p; for (const x of it) p += x[1];
       take(p, () => [...it, ...common.items]);
@@ -154,9 +159,12 @@ export function score(h, R = RULES, detail = false) {
     for (let t = 0; t < 34 && ok; t++) if (c[t]) { if (t < 27 && t % 9 && t % 9 !== 8 || c[t] > 2) ok = false; else kinds++; }
     const extra = total - J - kinds;
     if (ok && extra <= 1) {
-      const p = (J ? 30 + J : 40) + common.p;
-      take(p, () => [['13 Pusaka' + (J ? ' (dengan joker)' : ' (tanpa joker)'), J ? 30 : 40], ...(J ? [[J + ' joker', J]] : []), ...common.items]);
+      const it = [['13 Pusaka' + (J ? ' (dengan joker)' : ' (tanpa joker)'), J ? 30 : 40]];
+      if (J === 4) it.push(['4 Joker', 10]); else if (J) it.push([J + ' joker', J]); else if (R.noJokerOnBig) it.push(['Tanpa joker', 2]);
+      take(it.reduce((a, x) => a + x[1], common.p), () => [...it, ...common.items]);
     }
   }
+  // 4 jokers or 8 flowers win without a finished hand, on your own turn
+  if (best < 0 && h.zimo && (h.j === 4 || h.flowers.length === 8)) take(common.p + (h.j === 4 ? 10 : 0), () => [...(h.j === 4 ? [['4 Joker', 10]] : []), ...common.items]);
   return best < 0 ? null : { points: best, items: bestItems };
 }

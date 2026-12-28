@@ -6,7 +6,7 @@ import { distance } from './distance.js';
 export function handScore(p, g, zimo, extra = -1, detail = false) {
   if (extra >= 0) p.c[extra]++;
   let s = null;
-  if (distance(p.c, p.j, p.melds.length) === 0)
+  if (zimo && (p.j === 4 || p.flowers.length === 8) || distance(p.c, p.j, p.melds.length) === 0)
     s = score({ c: p.c, j: p.j, melds: p.melds, zimo, seat: p.wind, table: g.tableWind, flowers: p.flowers }, g.rules, detail);
   if (extra >= 0) p.c[extra]--;
   return s;
@@ -14,7 +14,7 @@ export function handScore(p, g, zimo, extra = -1, detail = false) {
 
 /**
  * One game as a generator. It yields decisions and receives answers:
- *  {type:'turn', seat, zimo, kangs, canWin}   -> {a:'zimo'} | {a:'kang', t, kind} | {a:'discard', t}
+ *  {type:'turn', seat, zimo, kangs, canWin}   -> {a:'zimo'} | {a:'kang', t} | {a:'discard', t, late?}
  *  {type:'claim', seat, t, from, hu, pong, kang, chi, canWin} -> {a:'pass'|'hu'|'pong'|'kang'} | {a:'chi', s}
  * zimo / hu hold the score of any complete hand, even below the minimum; canWin says if it is legal.
  * A false win call costs the caller the game, as in the rules.
@@ -31,14 +31,13 @@ export function* playGame({ rand, dealer = 0, tableWind = 0, rules = RULES, scor
     last: null,
   };
   const P = g.players, ev = (type, seat, x) => onEvent && onEvent({ type, seat, ...x }, g);
-  let instant = -1;
   const give = (p, t) => { // false when the tile was a flower that has to be swapped
-    if (isJokerTile(t, g.joker)) { p.j++; p.last = 99; if (p.j === 4) instant = p.seat; return true; }
-    if (isFlower(t)) { p.flowers.push(t); ev('flower', p.seat, { t }); if (p.flowers.length === 8) instant = p.seat; return false; }
+    if (isJokerTile(t, g.joker)) { p.j++; p.last = 99; return true; }
+    if (isFlower(t)) { p.flowers.push(t); ev('flower', p.seat, { t }); return false; }
     p.c[t]++; p.last = t; return true;
   };
   const draw = (p, tail) => {
-    while (wall.length) { if (give(p, tail ? wall.shift() : wall.pop())) return true; tail = true; if (instant >= 0) return true; }
+    while (wall.length) { if (give(p, tail ? wall.shift() : wall.pop())) return true; tail = true; }
     return false;
   };
   const finish = r => { // turns the outcome into per-seat scores
@@ -49,12 +48,6 @@ export function* playGame({ rand, dealer = 0, tableWind = 0, rules = RULES, scor
     const res = { ...r, deltas: d, turn: g.turn, dealer, quads: P.map(p => p.quad) };
     ev('end', r.winner ?? -1, { res });
     return { ...res, g };
-  };
-  const winInstant = s => {
-    const p = P[s], full = handScore(p, g, true, -1, true);
-    const flat = p.j === 4 ? '4 Joker' : '8 Bunga Lengkap';
-    const best = full && full.points > 10 ? full : { points: 10, items: [[flat, 10]] };
-    return finish({ type: 'zimo', winner: s, points: best.points, items: best.items });
   };
   const falseWin = p => { p.dead = true; for (const q of P) if (q !== p) q.penalty += rules.penalty; ev('false', p.seat); };
 
@@ -69,7 +62,6 @@ export function* playGame({ rand, dealer = 0, tableWind = 0, rules = RULES, scor
     for (const t of dealt[p.seat]) if (!give(p, t)) draw(p, true);
   }
   ev('deal', dealer);
-  if (instant >= 0) return winInstant(instant);
 
   let cur = dealer, needDraw = false, afterQuad = false;
   while (true) {
@@ -78,7 +70,6 @@ export function* playGame({ rand, dealer = 0, tableWind = 0, rules = RULES, scor
       if (!draw(p, afterQuad)) return finish({ type: 'draw' });
       if (cur === dealer) g.turn++;
       ev('draw', cur);
-      if (instant >= 0 && !p.dead) return winInstant(instant);
     }
     // own turn
     const fresh = needDraw || g.last === null;
@@ -108,6 +99,7 @@ export function* playGame({ rand, dealer = 0, tableWind = 0, rules = RULES, scor
       ev('kang', cur, { t: k.t });
       needDraw = true; afterQuad = true; continue;
     }
+    if (ans.late && !p.dead) falseWin(p); // second time over the clock: same penalty as a false call
     const t = ans.t;
     if (!(p.c[t] > 0)) throw new Error('illegal discard ' + t);
     p.c[t]--; p.discards.push(t); g.seen[t]++; p.passed = false; p.last = -1;

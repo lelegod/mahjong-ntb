@@ -39,7 +39,7 @@ export class Match {
   }
   advice(q = this.q) { return q._advice ||= advise(q, STYLES.seimbang); }
   judge(q, a) { // compare with the balanced bot; val is expected score
-    if (q.g.players[0].dead) return;
+    if (q.g.players[0].dead || a.slow) return;
     const o = this.advice(q), best = o[0], mine = o.find(x => x.a === a.a && (a.t === undefined || x.t === a.t) && (a.s === undefined || x.s === a.s));
     const win = x => x && (x.a === 'hu' || x.a === 'zimo');
     let loss = 0, kind = 'choice';

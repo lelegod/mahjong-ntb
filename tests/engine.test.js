@@ -6,7 +6,7 @@ import { distance } from '../app/engine/distance.js';
 import { playGame, runGame } from '../app/engine/game.js';
 import { RULES, pemula } from '../app/engine/rules.js';
 import { BOTS, advise, STYLES } from '../app/engine/bots.js';
-import { playRound, tournament } from '../app/engine/sim.js';
+import { playRound, tournament, place } from '../app/engine/sim.js';
 
 // The study sheet leaves out closed hand, flowers, seat/table winds and "no flowers, dragons, winds".
 const SKIP = /^(Tangan tertutup|Trio angin|Tanpa bunga)/;
@@ -35,8 +35,8 @@ test('joker indicator wraps', () => {
   assert.equal(jokerFrom(35), 'black'); assert.equal(jokerFrom(40), 'red');
 });
 test('joker pair and joker trio', () => {
-  assert.equal(sheet('234m 567p 345s 777s', 2), 10 + 2 + 1) /* the joker pair can stand for 2 or 8 */;
-  assert.ok(sheet('234m 567p 345s 77s', 3) >= 23);
+  assert.equal(sheet('234m 567p 345s 777s', 2), 10); // replaces +1 per joker and the 2/8 pair
+  assert.equal(sheet('234m 567p 345s 77s', 3), 20);
 });
 test('incomplete hands are not wins', () => {
   assert.equal(sheet('123m 456m 789m 555s EF'), null);
@@ -116,4 +116,21 @@ test('tournament rotates seats', () => { let s; for (const x of tournament(['aca
 test('a call always leaves a tile that may be thrown', () => {
   const bots = ['pemula', 'acak', 'pemula', 'acak'].map((k, i) => BOTS[k].make(rng(i + 40)));
   for (let s = 0; s < 6000; s++) runGame({ rand: rng(s + 9000), dealer: s % 4 }, bots); // the engine throws on an illegal discard
+});
+test('4 jokers and 8 flowers win on your own turn without a finished hand', () => {
+  const h = { c: toCounts(parse('1379m 25p 48s EW')), j: 4, melds: [], zimo: true, seat: 0, table: 0, flowers: [] };
+  assert.equal(score(h).points, 13); assert.equal(score({ ...h, zimo: false }), null);
+  assert.equal(score({ ...h, c: toCounts(parse('1379m 2579p 48s EWNC')), j: 0, flowers: [34, 35, 36, 37, 38, 39, 40, 41] }).points, 13);
+});
+test('flower sets replace the single flower points', () => {
+  const pts = flowers => score({ c: toCounts(parse('444m 777p 333s 999s 55p')), j: 0, melds: [], zimo: false, seat: 0, table: 0, flowers }).points - 6;
+  assert.equal(pts([34]), 2); assert.equal(pts([38]), 1); assert.equal(pts([34, 35, 36, 37]), 7); assert.equal(pts([38, 39, 40, 41]), 3);
+});
+test('Empat Angin Kecil earns no wind trio points', () => {
+  const r = score({ c: toCounts(parse('EEE SSS WWW 345m NN')), j: 0, melds: [], zimo: false, seat: 0, table: 0, flowers: [39] }, RULES, true);
+  assert.ok(!r.items.some(x => /Trio angin/.test(x[0])));
+});
+test('tied scores are split by wins, then by winning tiles fed', () => {
+  const g = [{ type: 'hu', winner: 0, from: 1 }, { type: 'zimo', winner: 2 }, { type: 'hu', winner: 3, from: 2 }];
+  assert.deepEqual(place([50, 50, 50, 10], g, 0), { rank: 1, tied: 1 }); assert.equal(place([50, 50, 50, 10], g, 2).rank, 2); assert.equal(place([50, 50, 50, 10], g, 1).rank, 3);
 });
