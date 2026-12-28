@@ -26,9 +26,9 @@ const TABLES = {
 const NICK = ['Anda', 'Kanan', 'Seberang', 'Kiri'];
 const set = { table: 'campur', level: 'lanjutan', mode: 'latihan', speed: 550, sound: true, ...store.get('set', {}) };
 setSound(set.sound);
-let match = null, playing = false, timer = 0, clock = 0, sel = -1, coach = store.get('coach', false), shout = null, drop = false;
+let match = null, playing = false, timer = 0, clock = 0, sel = -1, coach = store.get('coach', false), shout = null, drop = false, moved = '';
 let analysis = null;
-let arr = [], manual = false, drag = null, pending = false, swallow = false; // arr: the hand as shown, 'J' = joker
+let arr = [], manual = false, drag = null, pending = false, touched = 0; // arr: the hand as shown, 'J' = joker
 
 // ---------- game flow ----------
 function newRound() {
@@ -45,6 +45,7 @@ function begin(m) {
   drawTable(); loop();
 }
 function onEvent(e) {
+  if (['discard', 'chi', 'pong', 'kang', 'false'].includes(e.type)) moved = e.type;
   if (e.type === 'discard') { drop = true; play(e.seat ? 'tile' : 'mine'); }
   if (['chi', 'pong', 'kang'].includes(e.type)) { shout = { seat: e.seat, text: e.type.toUpperCase() + '!' }; play('call'); }
   if (e.type === 'false') { shout = { seat: e.seat, text: 'Salah HU!', bad: true }; play('lose'); }
@@ -53,17 +54,21 @@ function onEvent(e) {
 function loop() {
   clearTimeout(timer);
   if (!playing || !match) return;
-  const before = match.lastEvent, s = match.advance();
-  if (s === 'you') { sel = -1; if (match.q.type === 'turn') play('turn'); drawTable(); startClock(); return; }
-  if (s === 'end') { drawTable(); timer = setTimeout(finishGame, set.speed ? 1000 : 0); return; }
-  const e = match.lastEvent, show = e !== before && ['discard', 'chi', 'pong', 'kang', 'false'].includes(e.type);
-  if (show) drawTable();
-  if (show && set.speed) timer = setTimeout(loop, set.speed * (e.type === 'discard' ? 1 : 1.7)); else queueMicrotask(loop);
+  const s = match.advance();
+  if (s === 'you') { moved = ''; sel = -1; if (match.q.type === 'turn') play('turn'); drawTable(); startClock(); return; }
+  if (s === 'end') { moved = ''; drawTable(); timer = setTimeout(finishGame, set.speed ? 1000 : 0); return; }
+  pace();
+}
+/** Shows a move for a moment before the next player acts. */
+function pace() {
+  const kind = moved; moved = '';
+  if (kind && !match.step.done) drawTable();
+  if (kind && set.speed && !match.step.done) timer = setTimeout(loop, set.speed * (kind === 'discard' ? 1 : 1.7)); else queueMicrotask(loop);
 }
 function act(a) {
   if (!match?.q) return;
   clearInterval(clock); const m = match; m.answer(a); sel = -1;
-  store.set('round', m.save()); loop();
+  store.set('round', m.save()); clearTimeout(timer); pace();
 }
 function startClock() {
   clearInterval(clock);
@@ -97,6 +102,11 @@ function arrange(p, drawn) {
   }
   const left = [...have], keep = arr.filter(x => { const i = left.indexOf(x); if (i < 0) return false; left.splice(i, 1); return true; });
   arr = [...keep, ...left];
+}
+function tapTile(i) {
+  if (match?.q?.type !== 'turn' || arr[i] === 'J') return;
+  if (sel === i) return throwAt(i);
+  sel = i; play('pick'); drawTable();
 }
 const throwAt = i => { const t = arr[i]; if (manual) arr.splice(i, 1); act({ a: 'discard', t }); };
 const meldTiles = m => (m.k === 'chi' ? [m.t, m.t + 1, m.t + 2] : Array(m.k === 'kang' ? 4 : 3).fill(m.t)).map((t, i) => m.concealed && (i === 0 || i === 3) ? tile('back') : tile(t)).join('');
@@ -158,9 +168,8 @@ view.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   const d = b.dataset;
   if (d.i !== undefined) {
-    if (swallow || match?.q?.type !== 'turn' || arr[d.i] === 'J') return;
-    if (sel === +d.i) return throwAt(sel);
-    sel = +d.i; play('pick'); return drawTable();
+    if (Date.now() - touched > 500) tapTile(+d.i); // fingers and mouse were handled on release; this is the keyboard
+    return;
   }
   if (d.do === 'throw') { if (sel >= 0) throwAt(sel); return; }
   if (['hu', 'pong', 'pass', 'zimo'].includes(d.do)) return act({ a: d.do });
@@ -171,8 +180,8 @@ view.addEventListener('click', e => {
 
 // drag a tile to rearrange the hand; works while others play too
 view.addEventListener('pointerdown', e => {
-  swallow = false; const el = e.target.closest('.hand button');
-  if (el && !drag && e.isPrimary && !e.button) drag = { el, id: e.pointerId, x: e.clientX, y: e.clientY, from: +el.dataset.i, to: +el.dataset.i };
+  const el = e.target.closest('.hand button');
+  if (el && !drag && e.isPrimary && !e.button) drag = { el, code: arr[el.dataset.i], id: e.pointerId, x: e.clientX, y: e.clientY, from: +el.dataset.i, to: +el.dataset.i };
 });
 addEventListener('pointermove', e => {
   if (!drag || e.pointerId !== drag.id) return;
@@ -193,8 +202,10 @@ addEventListener('pointermove', e => {
 });
 const endDrag = e => {
   if (!drag || e.pointerId !== drag.id) return;
-  const { ghost, from, to } = drag; drag = null; if (!ghost) return;
-  ghost.remove(); swallow = true;
+  const { ghost, from, to, code } = drag; drag = null; touched = Date.now();
+  // browsers may drop the click of a quick tap after a drag, so a tap counts when the finger lifts
+  if (!ghost) { if (e.type === 'pointerup' && arr[from] === code) tapTile(from); return; }
+  ghost.remove();
   if (e.type === 'pointerup' && from !== to) { arr.splice(to, 0, ...arr.splice(from, 1)); manual = true; sel = -1; store.set('moved', true); play('tile'); }
   if (playing || pending) { pending = false; drawTable(); }
 };
@@ -270,7 +281,7 @@ function lab() {
   const y = view.scrollTop; let top = '';
   if (analysis) {
     const t = analysis.tables[labTable], names = a => a.map(s => s.name).join(', ').replace(/, ([^,]*)$/, ' dan $1');
-    const low = t.styles.filter(s => s.diff < -s.diffCi), high = t.styles.filter(s => s.diff > s.diffCi); // only gaps larger than chance
+    const low = t.styles.filter(s => s.diff < -1.4 * s.diffCi), high = t.styles.filter(s => s.diff > 1.4 * s.diffCi); // stricter than 95% because many styles are compared
     const g = analysis.starts[labGroup];
     top = `<h1>${high.length ? names(high) + ' unggul' : low.length ? names(low) + ' tertinggal' : 'Semua gaya hampir setara'}</h1>
     ${tabs('table', labTable, Object.entries(analysis.tables).map(([k, x]) => [k, x.name]))}

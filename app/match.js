@@ -18,7 +18,7 @@ export class Match {
     this.bots = [null, ...this.cfg.bots.map((k, i) => BOTS[k].make(rng(this.cfg.seed * 31 + n * 1009 + i * 7 + 3)))];
     this.opened = false;
     this.it = playGame({ rand: rng(this.cfg.seed * 1000 + n), dealer: this.dealer, tableWind: tableWindFor(n, this.rules), rules: this.rules, scores: [...this.scores], gameNo: n,
-      onEvent: (e, g) => { this.g = g; this.lastEvent = e; if (!this.replaying) this.hooks.event?.(e); } });
+      onEvent: (e, g) => { this.g = g; if (!this.replaying) this.hooks.event?.(e); } });
     this.step = this.it.next();
   }
   /** Moves on by one decision. Returns 'you', 'bot' or 'end'. */

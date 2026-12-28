@@ -71,4 +71,4 @@ label{display:block;font-size:14px;color:var(--soft)}label>*{margin-top:3px;colo
 details{background:#04282c80;border-radius:16px;padding:12px 14px;margin-top:12px}summary{cursor:pointer;min-height:26px}details li{margin:6px 0;font-weight:500}
 progress{width:100%;height:12px;accent-color:var(--hot)}.empty{text-align:center;padding-top:12vh}.empty .av{width:130px;height:130px;margin:0 auto 18px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation-duration:.01s!important}}
-@media(min-height:760px) and (max-width:699px){.river .t{width:26px}.river.n,.river.s{width:244px;min-height:76px}.river.w,.river.e{width:81px;min-height:152px}.pool{gap:10px 4px}.melds .t{width:18px}.north .melds .t{width:24px}}
+@media(min-height:760px) and (max-width:699px){.river .t{width:26px}.river.n,.river.s{width:244px;min-height:76px}.river.w .t,.river.e .t{width:20px}.river.w,.river.e{width:84px;min-height:120px}.river.n,.river.s{min-height:70px}.pool{gap:7px 4px}.melds .t{width:18px}.north .melds .t{width:24px}}
