@@ -28,7 +28,7 @@ const set = { table: 'campur', level: 'lanjutan', mode: 'latihan', speed: 550, s
 setSound(set.sound);
 let match = null, playing = false, timer = 0, clock = 0, sel = -1, coach = store.get('coach', false), shout = null, drop = false, moved = '';
 let analysis = null;
-let arr = [], manual = false, drag = null, pending = false, touched = 0; // arr: the hand as shown, 'J' = joker
+let arr = [], manual = false, drag = null, pending = false, touched = 0, dropped = null; // dropped: the turn whose new tile has been animated; arr: the hand as shown, 'J' = joker
 
 // ---------- game flow ----------
 function newRound() {
@@ -132,6 +132,8 @@ function drawTable() {
   const tip = q && train && coach && !me.dead ? m.advice()[0] : null;
   const drawn = q?.type === 'turn' && me.last >= 0 && me.last < 34;
   arrange(me, drawn);
+  const fresh = drawn && dropped !== q; // redraws within a turn must not replay the drop
+  if (fresh) dropped = q;
   let b = '';
   const win = (s, name, a) => `<button class="go" data-do="${a}" ${train && !q.canWin ? 'disabled' : ''}>${name}${train ? ` ${s.points}${q.canWin ? '' : ` / ${m.rules.minPoints}`}` : ''}</button>`;
   if (q?.type === 'claim') {
@@ -159,7 +161,7 @@ function drawTable() {
   <div class="me">${!train && q ? '<div class="clock"><i></i></div>' : ''}<div class="act ${q?.chi?.length > 1 ? 'many' : ''}">${b}</div>
     ${tip && q.type === 'claim' ? `<div class="act" style="min-height:0"><span class="hint" role="status">${icon.bulb}${hintText(tip)}</span></div>` : ''}
     <div class="mine">${seat(me, m, now === 0)}${melds(me)}${manual ? `<button data-do="sort" aria-label="Urutkan ubin">${icon.sort}</button>` : ''}${right}</div>
-    <div class="hand">${arr.map((t, i) => `<button data-i="${i}" aria-label="${t === 'J' ? 'Joker' : label(t)}" aria-disabled="${q?.type !== 'turn' || t === 'J'}" class="${i === sel ? 'sel' : ''} ${tip?.a === 'discard' && arr.indexOf(tip.t) === i ? 'tip' : ''} ${drawn && sel < 0 && i === arr.lastIndexOf(me.last) ? 'new' : ''}">${t === 'J' ? tile(g.joker, true) : tile(t)}</button>`).join('')}</div></div>
+    <div class="hand">${arr.map((t, i) => `<button data-i="${i}" aria-label="${t === 'J' ? 'Joker' : label(t)}" aria-disabled="${q?.type !== 'turn' || t === 'J'}" class="${i === sel ? 'sel' : ''} ${tip?.a === 'discard' && arr.indexOf(tip.t) === i ? 'tip' : ''} ${fresh && i === arr.lastIndexOf(me.last) ? 'new' : ''}">${t === 'J' ? tile(g.joker, true) : tile(t)}</button>`).join('')}</div></div>
   ${shout ? `<div class="shout s${shout.seat} ${shout.bad ? 'bad' : ''}" role="status">${shout.text}</div>` : ''}</div>`;
   shout = null; drop = false;
 }
