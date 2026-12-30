@@ -24,7 +24,7 @@ const TABLES = {
   rahasia: { name: 'Rahasia', pick: Array(3).fill(Object.keys(BOTS).join('|')), show: ['hidden', 'hidden', 'hidden'] },
 };
 const NICK = ['Anda', 'Kanan', 'Seberang', 'Kiri'];
-const set = { table: 'campur', level: 'lanjutan', mode: 'latihan', speed: 550, sound: true, ...store.get('set', {}) };
+const set = { table: 'campur', level: 'lanjutan', mode: 'latihan', tempo: 1100, sound: true, ...store.get('set', {}) };
 setSound(set.sound);
 let match = null, playing = false, timer = 0, clock = 0, sel = -1, shout = null, drop = false, moved = '', beat = ''; // beat: the move being shown right now
 let analysis = null;
@@ -56,14 +56,14 @@ function loop() {
   if (!playing || !match) return;
   const s = match.advance();
   if (s === 'you') { moved = beat = ''; sel = -1; if (match.q.type === 'turn') play('turn'); drawTable(); startClock(); return; }
-  if (s === 'end') { moved = beat = ''; drawTable(); timer = setTimeout(finishGame, set.speed ? 1000 : 0); return; }
+  if (s === 'end') { moved = beat = ''; drawTable(); timer = setTimeout(finishGame, set.tempo ? 1000 : 0); return; }
   pace();
 }
 /** Shows a move for a moment before the next player acts. */
 function pace() {
   const kind = moved; moved = ''; if (kind) beat = kind;
   if (kind && !match.step.done) drawTable();
-  if (kind && set.speed && !match.step.done) timer = setTimeout(loop, set.speed * (kind === 'discard' ? 1 : 1.7)); else queueMicrotask(loop);
+  if (kind && set.tempo && !match.step.done) timer = setTimeout(loop, set.tempo * (kind === 'discard' ? 1 : 1.7)); else queueMicrotask(loop);
 }
 function act(a) {
   if (!match?.q) return;
@@ -220,11 +220,11 @@ const showSheet = html => { sheet.innerHTML = `<div>${html}</div>`; sheet.hidden
 sheet.addEventListener('click', e => { const d = e.target.closest('button')?.dataset; if (d) sheetDo[d.do]?.(d); });
 const seg = (name, list) => `<div class="seg" role="group">${list.map(([v, n]) => `<button data-do="set" data-k="${name}" data-v="${v}" class="${String(set[name]) === String(v) ? 'on' : ''}" aria-pressed="${String(set[name]) === String(v)}">${n}</button>`).join('')}</div>`;
 function menu() {
-  showSheet(`<h1>Jeda</h1><p class="soft">Kecepatan</p>${seg('speed', [[900, 'Pelan'], [550, 'Normal'], [200, 'Cepat'], [0, 'Langsung']])}<p class="soft" style="margin-top:14px">Suara</p>${seg('sound', [[true, 'Nyala'], [false, 'Mati']])}
+  showSheet(`<h1>Jeda</h1><p class="soft">Kecepatan</p>${seg('tempo', [[1800, 'Pelan'], [1100, 'Normal'], [550, 'Cepat'], [0, 'Langsung']])}<p class="soft" style="margin-top:14px">Suara</p>${seg('sound', [[true, 'Nyala'], [false, 'Mati']])}
   <div class="foot"><button data-do="quit">Akhiri</button><button data-do="leave">Simpan, keluar</button><button class="go" data-do="close">Lanjut</button></div>`);
 }
 const sheetDo = {
-  set(d) { set[d.k] = d.k === 'speed' ? +d.v : d.v === 'true'; store.set('set', set); setSound(set.sound); menu(); },
+  set(d) { set[d.k] = d.k === 'tempo' ? +d.v : d.v === 'true'; store.set('set', set); setSound(set.sound); menu(); },
   close() { sheet.hidden = true; },
   quit() { stop(); match = null; store.del('round'); route(); },
   leave() { stop(); if (match) store.set('round', match.save()); match = null; route(); },
