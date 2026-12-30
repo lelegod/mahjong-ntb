@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parse, toCounts, jokerFrom, rng, newWall, isJokerTile } from '../app/engine/tiles.js';
-import { score } from '../app/engine/score.js';
+import { score, pointsSoFar } from '../app/engine/score.js';
 import { distance } from '../app/engine/distance.js';
 import { playGame, runGame } from '../app/engine/game.js';
 import { RULES, pemula } from '../app/engine/rules.js';
@@ -133,4 +133,22 @@ test('Empat Angin Kecil earns no wind trio points', () => {
 test('tied scores are split by wins, then by winning tiles fed', () => {
   const g = [{ type: 'hu', winner: 0, from: 1 }, { type: 'zimo', winner: 2 }, { type: 'hu', winner: 3, from: 2 }];
   assert.deepEqual(place([50, 50, 50, 10], g, 0), { rank: 1, tied: 1 }); assert.equal(place([50, 50, 50, 10], g, 2).rank, 2); assert.equal(place([50, 50, 50, 10], g, 1).rank, 3);
+});
+test('points so far: flowers, jokers and honour trios, and never more than the hand is worth when it wins', () => {
+  const so = (hand, flowers = [], x = {}) => pointsSoFar({ c: toCounts(parse(hand)), j: 0, melds: [], seat: 1, table: 0, flowers, ...x }).points;
+  assert.equal(so('123m'), 0);
+  assert.equal(so('123m', [34]), 1); // one red flower
+  assert.equal(so('123m', [35]), 2); // red flower with my seat number
+  assert.equal(so('123m', [38]), 0); assert.equal(so('123m', [34, 35, 36, 37]), 7);
+  assert.equal(so('CCC'), 2); assert.equal(so('CC'), 0); assert.equal(so('EEE SSS'), 2);
+  assert.equal(so('123m', [], { j: 1, melds: [{ k: 'pong', t: 32 }] }), 2);
+  let wins = 0;
+  for (let i = 0; i < 1500; i++) {
+    const r = runGame({ rand: rng(9000 + i), dealer: i % 4, tableWind: i % 2, rules: pemula }, [0, 1, 2, 3].map(() => BOTS.pembalap.make(rng(i))));
+    if (r.type === 'draw') continue;
+    const p = r.g.players[r.winner]; wins++;
+    const s = pointsSoFar({ c: p.c, j: p.j, melds: p.melds, flowers: p.flowers, seat: p.wind, table: i % 2 });
+    assert.ok(s.points <= r.points, `game ${i}: ${JSON.stringify(s.items)} > ${JSON.stringify(r.items)}`);
+  }
+  assert.ok(wins > 700);
 });

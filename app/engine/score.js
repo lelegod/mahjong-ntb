@@ -90,6 +90,18 @@ function commonPoints(h, R, closed) {
   return { items, p };
 }
 
+/** Points a hand already has before it is complete: flowers, jokers, dragon and wind trios. They only pay out with a win. */
+export function pointsSoFar(h) {
+  const { items } = commonPoints({ ...h, zimo: false }, RULES, false);
+  for (let t = 27; t < 34; t++) if (h.c[t] >= 3 || h.melds.some(m => m.k !== 'chi' && m.t === t)) {
+    if (t >= 31) items.push(['Trio ' + ['merah', 'hijau', 'putih'][t - 31], t === 31 ? 2 : 1]);
+    if (t === 27 + h.table) items.push(['Trio angin meja', 1]);
+    if (t === 27 + h.seat) items.push(['Trio angin kursi', 1]);
+  }
+  if (h.j) items.push([h.j + ' joker', h.j === 4 ? 10 : h.j]);
+  return { items, points: items.reduce((a, x) => a + x[1], 0) };
+}
+
 const gk = [], gt = [], gj = [];
 /** Returns null if the tiles do not form a winning hand, else { points, items }. items only when detail=true. */
 export function score(h, R = RULES, detail = false) {

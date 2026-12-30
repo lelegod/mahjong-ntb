@@ -4,6 +4,7 @@ import { play, wake, setSound } from './sound.js';
 import { Match } from './match.js';
 import { label, parse, WINDS } from './engine/tiles.js';
 import { RULES } from './engine/rules.js';
+import { pointsSoFar } from './engine/score.js';
 import { BOTS, planLabel } from './engine/bots.js';
 import { summary, tournament, mainHand, place } from './engine/sim.js';
 
@@ -117,7 +118,13 @@ const river = (p, g, side) => {
   return `<div class="river ${side} ${n > (side === 'n' || side === 's' ? 16 : 9) ? 'many' : ''}">${p.discards.map((t, i) => t < 0 ? '' : `<span class="${i === last ? 'new' + (drop ? ' drop' : '') : ''}">${tile(t)}</span>`).join('')}</div>`;
 };
 const botKey = (m, s, open) => s === 0 ? 'you' : m.cfg.hidden && !open ? 'hidden' : m.cfg.bots[s - 1];
-const seat = (p, m, on) => `<div class="seat ${on ? 'on' : ''} ${p.dead ? 'dead' : ''}" aria-label="${NICK[p.seat]}, ${WINDS[p.wind]}, skor ${m.scores[p.seat]}">${av(botKey(m, p.seat))}<small>${p.seat ? WINDS[p.wind] : 'Anda'}</small><em>${p.seat ? '' : WINDS[p.wind] + ' '}${sign(m.scores[p.seat])}</em></div>`;
+/** KANG and penalties count at once, so they show in the score before the game ends. */
+const live = (p, m) => m.scores[p.seat] + (m.g.over ? 0 : p.quad + p.penalty);
+const mineNow = (p, g) => { // points already in my hand, paid out only with a win
+  const s = pointsSoFar({ c: p.c, j: p.j, melds: p.melds, flowers: p.flowers, seat: p.wind, table: g.tableWind });
+  return `<b class="pts" aria-label="${s.points} poin di tangan${s.items.map(x => `, ${x[0]} ${x[1]}`).join('')}">${s.points} poin</b>`;
+};
+const seat = (p, m, on) => `<div class="seat ${on ? 'on' : ''} ${p.dead ? 'dead' : ''}" aria-label="${NICK[p.seat]}, ${WINDS[p.wind]}, skor ${live(p, m)}">${av(botKey(m, p.seat))}<small>${p.seat ? WINDS[p.wind] : 'Anda' + (p.dead ? '' : mineNow(p, m.g))}</small><em>${p.seat ? '' : WINDS[p.wind] + ' '}${sign(live(p, m))}</em></div>`;
 function drawTable() {
   if (!match || location.hash.slice(1) && location.hash !== '#main') return;
   if (drag?.ghost) { pending = true; return; } // do not pull the tile out from under the finger
