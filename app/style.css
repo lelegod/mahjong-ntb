@@ -7,6 +7,7 @@ body{margin:0;background:radial-gradient(110% 90% at 50% 25%,#1c2f27,#070c0a);co
 main{flex:1;overflow-y:auto;overflow-x:hidden;padding-top:env(safe-area-inset-top,0px)}
 nav{display:flex;background:var(--face);box-shadow:var(--up);padding:3px 3px calc(3px + env(safe-area-inset-bottom,0px))}body.playing nav{display:none}
 nav a{flex:1;display:grid;justify-items:center;gap:2px;padding:7px 2px;color:var(--text);text-decoration:none;font-size:13px}nav a.on{color:var(--sun);box-shadow:inset 0 -2px var(--sun)}
+.lang{display:flex;align-items:center;gap:2px;padding:0 5px}.lang button{min-height:36px;padding:4px 8px;font-size:13px}.lang button.on{color:#241a02;background:linear-gradient(#ffe48f,#d6a637 52%,#bd8b22);font-weight:700}
 .ic{width:20px;height:20px;display:block}
 h1{font-size:22px;line-height:1.15;margin:0 0 12px;text-wrap:balance}h2{font-size:16px;line-height:1.2;margin:24px 0 8px}p{margin:0 0 10px}.soft{color:var(--dim)}.sm{font-size:13px}
 .pad{padding:3px 12px 20px;max-width:760px;margin:12px auto;background:var(--solid);box-shadow:var(--up);border-radius:5px}
@@ -78,7 +79,7 @@ label{display:block;font-size:13px}label>*{margin-top:4px;font-size:15px}
 /* laptops: everything grows with the window, and the menu sits on top */
 @media(min-width:900px) and (min-height:501px) and (orientation:landscape){.table{--m:3.6vh;--k:3.7vh;--u:.175vh;--h:9.4vh;max-width:none}.hand{max-width:min(1240px,120vh,82vw);gap:0 3px}.mine{max-width:min(1300px,130vh,86vw)}.north .melds .t,.mine .melds .t{width:4.1vh}.rack{padding-bottom:2vh}
 .north{padding-top:max(54px,7.4vh)}.seat,.seat small,.pts{font-size:max(13px,1.9vh)}.say b{font-size:max(17px,2.5vh)}.act .t{width:3vh}.act .kang .t{width:2.4vh}.act button{font-size:max(15px,2.1vh)}.act.many{--h:9.4vh;flex-wrap:nowrap}.shout{font-size:9vh}.info{font-size:14px}
-nav{order:-1;padding:2px 4px}nav a{flex:none;padding:9px 18px;font-size:14px}nav a .ic{display:none}nav a:hover{color:var(--sun)}
+nav{order:-1;padding:2px 4px}.lang{margin-left:auto}.lang button{min-height:30px}nav a{flex:none;padding:9px 18px;font-size:14px}nav a .ic{display:none}nav a:hover{color:var(--sun)}
 .title{max-width:520px;padding-bottom:5vh}.title .cloth{display:block;position:fixed;inset:72px 12% 0}.fan i{max-width:min(84px,11vh)}
 .pad{max-width:900px;margin:24px auto}.picks{grid-template-columns:repeat(4,1fr)}.stats{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}#sheet>div{max-width:680px}.show>*{max-width:42px}}
 /* a phone held sideways: everything above the hand shares as few rows as possible */

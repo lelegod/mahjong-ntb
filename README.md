@@ -4,6 +4,8 @@ Practice game, bots and simulations for the ORAMA Poin 108 rules. The app is in 
 
 Keyboard: ← → choose a tile, Enter throws it. H = HU / ZI-MO, K = KANG, P = PONG, C / 2 / 3 = CHI, L = Lewat, Esc = pause.
 
+The interface switches between Indonesian and English (ID / EN in the menu bar, or in the pause menu). Texts are in `app/i18n.js`.
+
 ## Play
 
 - **Phone or web:** deploy to Vercel (below), open the address, then "Add to Home Screen". It also works offline after the first visit.
