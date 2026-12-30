@@ -56,16 +56,34 @@ function face(t) {
   const n = t % 9;
   return t < 9 ? ch('一二三四伍六七八九'[n], 25, 18, 25, INK, 30) + ch('萬', 25, 46, 29, R, 24) : t < 18 ? PIN[n] : SOU[n];
 }
-const body = joker => `<rect x="1" y="7" width="48" height="64" rx="6.500" fill="${joker ? '#a86a00' : '#0d6b41'}"/><rect x="1" y="4" width="48" height="63.500" rx="6.500" fill="${joker ? '#e3b64a' : '#ded5bd'}"/><rect x="1" y="1" width="48" height="63.500" rx="6.500" fill="url(#${joker ? 'tg' : 'tw'})" stroke="${joker ? '#cf9c2c' : '#cfc6ae'}" stroke-width=".8"/>`;
+const body = joker => `<rect x="1" y="7" width="48" height="64" rx="6.500" fill="${joker ? '#a86a00' : '#1c4a38'}"/><rect x="1" y="4" width="48" height="63.500" rx="6.500" fill="${joker ? '#e3b64a' : '#ded5bd'}"/><rect x="1" y="1" width="48" height="63.500" rx="6.500" fill="url(#${joker ? 'tg' : 'tw'})" stroke="${joker ? '#cf9c2c' : '#cfc6ae'}" stroke-width=".8"/>`;
+const VEIN = '<path d="M6 24c12-8 18 6 36-6M8 46c10-8 20 8 34-4M14 60c8-6 14 0 26-6" stroke="#8fb8a3" stroke-opacity=".22" stroke-width="2" fill="none"/>';
 const STAR = '<path d="M41 2.500l2.200 4.700 5.100.6-3.800 3.500 1 5.100-4.500-2.600-4.500 2.600 1-5.100-3.800-3.500 5.100-.6z" fill="#c97a00" stroke="#fff6d8" stroke-width="1.300" stroke-linejoin="round"/>';
 const symbol = (id, s) => `<symbol id="${id}" viewBox="0 0 50 72">${s}</symbol>`;
 function sprite() {
-  let s = `<defs><linearGradient id="tw" x2=".3" y2="1"><stop stop-color="#fffef9"/><stop offset="1" stop-color="#f7f1e0"/></linearGradient><linearGradient id="tg" x2=".3" y2="1"><stop stop-color="#fff3c4"/><stop offset="1" stop-color="#ffe08a"/></linearGradient></defs>`;
+  let s = `<defs><linearGradient id="tw" x2=".3" y2="1"><stop stop-color="#fffef9"/><stop offset="1" stop-color="#f7f1e0"/></linearGradient><linearGradient id="tg" x2=".3" y2="1"><stop stop-color="#fff3c4"/><stop offset="1" stop-color="#ffe08a"/></linearGradient><linearGradient id="tb" x2=".4" y2="1"><stop stop-color="#3b6b56"/><stop offset=".5" stop-color="#234c3b"/><stop offset="1" stop-color="#173528"/></linearGradient></defs>`;
   for (let t = 0; t < 42; t++) { const f = face(t); s += symbol('t' + t, body(false) + f) + symbol('j' + t, body(true) + f + STAR); }
-  s += symbol('tback', `<rect x="1" y="7" width="48" height="64" rx="6.500" fill="#ded5bd"/><rect x="1" y="1" width="48" height="65" rx="6.500" fill="#0f8a53"/><rect x="5" y="5" width="40" height="57" rx="4" fill="none" stroke="#5fc394" stroke-width="1.500"/>`);
+  s += symbol('tback', `<rect x="1" y="7" width="48" height="64" rx="6.500" fill="#ded5bd"/><rect x="1" y="1" width="48" height="63.500" rx="6.500" fill="url(#tb)"/>${VEIN}`);
+  s += symbol('tup', `<rect x="1" y="1" width="48" height="22" rx="5" fill="#efe8d5"/><rect x="1" y="10" width="48" height="61" rx="5" fill="url(#tb)"/>${VEIN}<path d="M4 11h42" stroke="#7ea893" stroke-width="1.500"/>`);
   const el = document.createElement('div'); el.innerHTML = `<svg width="0" height="0" style="position:absolute" aria-hidden="true">${s}</svg>`;
   document.body.prepend(el.firstChild);
 }
 sprite();
 /** t: tile type, or 'back'. joker: draw it as a joker (gold). 'red' / 'black' stand for a flower joker. */
 export const tile = (t, joker = false) => `<svg class="t" viewBox="0 0 50 72" aria-hidden="true"><use href="#${joker ? 'j' : 't'}${t === 'red' ? 34 : t === 'black' ? 38 : t}"/></svg>`;
+/** The far player's tiles, seen from behind. */
+export const standing = n => '<svg class="t" viewBox="0 0 50 72" aria-hidden="true"><use href="#tup"/></svg>'.repeat(n);
+const lean = (n, side, w, pitch, slant, block) => { // a row running towards the viewer, leaning with the table's edge
+  const W = w + slant * n + 2;
+  return Array.from({ length: n }, (_, i) => block(side === 'l' ? W - w - 1 - i * slant : 1 + i * slant, i * pitch + 1)).join('');
+};
+/** A side player's standing tiles: ivory faces towards the middle of the table, green backs outwards. */
+export function sideHand(n, side) {
+  const l = side === 'l', H = 11 * n + 22, W = 17 + .7 * n;
+  return `<svg class="hold ${side}" viewBox="0 0 ${W} ${H}" style="--w:${W};--n:${H}" aria-hidden="true">${lean(n, side, 15, 11, .7, (x, y) => `<rect x="${x}" y="${y}" width="15" height="31" rx="1.500" fill="#0c1c15"/><rect x="${x + (l ? 0 : 8)}" y="${y + 10}" width="7" height="20" fill="#1d4333"/><rect x="${x + (l ? 7 : 0)}" y="${y + 10}" width="8" height="20" fill="#cfc6ad"/><rect x="${x + (l ? 0 : 8)}" y="${y}" width="7" height="10" fill="#38654f"/><rect x="${x + (l ? 7 : 0)}" y="${y}" width="8" height="10" fill="#f4eedd"/>`)}</svg>`;
+}
+/** What is left of the wall on one side: stacks of two, face down. */
+export function wall(n, side) {
+  const H = 11 * n + 16, W = 24 + .7 * n;
+  return n ? `<svg class="hold wall ${side}" viewBox="0 0 ${W} ${H}" style="--w:${W};--n:${H}" aria-hidden="true">${lean(n, side, 22, 11, .7, (x, y) => `<rect x="${x}" y="${y}" width="22" height="25" rx="1.500" fill="#0c1c15"/><rect x="${x}" y="${y + 18}" width="22" height="6" fill="#d8cfb8"/><rect x="${x}" y="${y + 14}" width="22" height="4" fill="#1d4333"/><rect x="${x}" y="${y + 10}" width="22" height="4" fill="#e6dec9"/><rect x="${x}" y="${y}" width="22" height="10" rx="1" fill="#2f5a46"/><path d="M${x + 1} ${y + .8}h20" stroke="#6d9682" stroke-width=".9"/>`)}</svg>` : '';
+}

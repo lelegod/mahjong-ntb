@@ -1,5 +1,5 @@
-import { tile } from './tile-art.js';
-import { face, icon } from './art.js';
+import { tile, standing, sideHand, wall } from './tile-art.js';
+import { icon } from './art.js';
 import { play, wake, setSound } from './sound.js';
 import { Match } from './match.js';
 import { label, parse, WINDS } from './engine/tiles.js';
@@ -16,13 +16,12 @@ const store = {
   del(k) { try { localStorage.removeItem('mj.' + k); } catch { /* nothing saved */ } },
 };
 const f = (x, d = 0) => x.toFixed(d).replace('.', ','), pc = x => f(100 * x) + '%', sign = x => (x > 0 ? '+' : '') + f(x);
-const av = key => `<span class="av">${face(key)}</span>`;
 const hosted = /claude/.test(location.hostname); // the claude.ai page blocks calls to other servers
 const TABLES = {
-  mudah: { name: 'Mudah', pick: ['acak', 'pemula', 'pemula'], show: ['acak', 'pemula', 'pemula'] },
-  campur: { name: 'Campur', pick: ['pemula', 'pembalap|lumayan', 'seimbang|cepat|besar'], show: ['pemula', 'pembalap', 'seimbang'] },
-  kuat: { name: 'Kuat', pick: ['cepat', 'seimbang|adaptif', 'tertutup|bertahan|besar'], show: ['cepat', 'adaptif', 'tertutup'] },
-  rahasia: { name: 'Rahasia', pick: Array(3).fill(Object.keys(BOTS).join('|')), show: ['hidden', 'hidden', 'hidden'] },
+  mudah: { name: 'Mudah', pick: ['acak', 'pemula', 'pemula'] },
+  campur: { name: 'Campur', pick: ['pemula', 'pembalap|lumayan', 'seimbang|cepat|besar'] },
+  kuat: { name: 'Kuat', pick: ['cepat', 'seimbang|adaptif', 'tertutup|bertahan|besar'] },
+  rahasia: { name: 'Rahasia', pick: Array(3).fill(Object.keys(BOTS).join('|')) },
 };
 const NICK = ['Anda', 'Kanan', 'Seberang', 'Kiri'];
 const set = { table: 'campur', level: 'lanjutan', mode: 'latihan', tempo: 1100, sound: true, ...store.get('set', {}) };
@@ -117,14 +116,19 @@ const river = (p, g, side) => {
   const last = g.last && !g.over && g.last.from === p.seat ? p.discards.length - 1 : -1, n = p.discards.filter(t => t >= 0).length;
   return `<div class="river ${side} ${n > (side === 'n' || side === 's' ? 16 : 9) ? 'many' : ''}">${p.discards.map((t, i) => t < 0 ? '' : `<span class="${i === last ? 'new' + (drop ? ' drop' : '') : ''}">${tile(t)}</span>`).join('')}</div>`;
 };
-const botKey = (m, s, open) => s === 0 ? 'you' : m.cfg.hidden && !open ? 'hidden' : m.cfg.bots[s - 1];
+const botName = (m, s) => s ? esc(BOTS[m.cfg.bots[s - 1]].name) : 'Anda';
 /** KANG and penalties count at once, so they show in the score before the game ends. */
 const live = (p, m) => m.scores[p.seat] + (m.g.over ? 0 : p.quad + p.penalty);
 const mineNow = (p, g) => { // points already in my hand, paid out only with a win
   const s = pointsSoFar({ c: p.c, j: p.j, melds: p.melds, flowers: p.flowers, seat: p.wind, table: g.tableWind });
   return `<b class="pts" aria-label="${s.points} poin di tangan${s.items.map(x => `, ${x[0]} ${x[1]}`).join('')}">${s.points} poin</b>`;
 };
-const seat = (p, m, on) => `<div class="seat ${on ? 'on' : ''} ${p.dead ? 'dead' : ''}" aria-label="${NICK[p.seat]}, ${WINDS[p.wind]}, skor ${live(p, m)}">${av(botKey(m, p.seat))}<small>${p.seat ? WINDS[p.wind] : 'Anda' + (p.dead ? '' : mineNow(p, m.g))}</small><em>${p.seat ? '' : WINDS[p.wind] + ' '}${sign(live(p, m))}</em></div>`;
+const seat = (p, m, on) => `<div class="seat ${on ? 'on' : ''} ${p.dead ? 'dead' : ''}" aria-label="${NICK[p.seat]}, ${WINDS[p.wind]}, skor ${live(p, m)}"><small>${WINDS[p.wind]}</small><em>${sign(live(p, m))}</em></div>${p.seat || p.dead ? '' : mineNow(p, m.g)}`;
+const SEGS = ['abcdef', 'bc', 'abged', 'abgcd', 'fgbc', 'afgcd', 'afgedc', 'abc', 'abcdefg', 'abcdfg'];
+const SEG = { a: 'M3 1h14l-3 3H6z', b: 'M18 2v14l-3-3V5z', c: 'M18 18v14l-3-3v-8z', d: 'M3 33h14l-3-3H6z', e: 'M2 18v14l3-3v-8z', f: 'M2 2v14l3-3V5z', g: 'M3 17l2-1.500h10l2 1.500-2 1.500H5z' };
+/** A number on a red LED counter. */
+const led = n => [...String(n).padStart(2, '0')].map(x => `<svg viewBox="0 0 20 34" aria-hidden="true">${Object.entries(SEG).map(([k, d]) => `<path d="${d}" fill="${SEGS[x].includes(k) ? '#ff2a12' : '#3a0500'}"/>`).join('')}</svg>`).join('');
+const hidden = p => p.j + p.c.reduce((a, b) => a + b, 0); // how many tiles a player still holds
 function drawTable() {
   if (!match || location.hash.slice(1) && location.hash !== '#main') return;
   if (drag?.ghost) { pending = true; return; } // do not pull the tile out from under the finger
@@ -142,26 +146,25 @@ function drawTable() {
   let b = '';
   const show = ts => `<span>${ts.map(t => tile(t)).join('')}</span>`;
   if (q?.type === 'claim') {
-    if (q.canWin) b += '<button class="go" data-do="hu">HU</button>';
-    if (q.kang) b += `<button class="kang" data-do="kang">KANG${show(Array(4).fill(q.t))}</button>`;
-    if (q.pong) b += `<button class="pong" data-do="pong">PONG${show(Array(3).fill(q.t))}</button>`;
-    for (const s of q.chi) b += `<button class="chi" data-do="chi" data-s="${s}">CHI${show([s, s + 1, s + 2])}</button>`;
-    b += '<button data-do="pass">Lewat</button>';
+    if (q.canWin) b += '<button class="go" data-do="hu"><span class="w"><u>H</u>U</span></button>';
+    if (q.kang) b += `<button class="kang" data-do="kang"><span class="w"><u>K</u>ANG</span>${show(Array(4).fill(q.t))}</button>`;
+    if (q.pong) b += `<button class="pong" data-do="pong"><span class="w"><u>P</u>ONG</span>${show(Array(3).fill(q.t))}</button>`;
+    for (const [i, s] of q.chi.entries()) b += `<button class="chi" data-do="chi" data-s="${s}"><span class="w">${i ? `CHI <u>${i + 1}</u>` : '<u>C</u>HI'}</span>${show([s, s + 1, s + 2])}</button>`;
+    b += '<button data-do="pass"><span class="w"><u>L</u>ewat</span></button>';
   } else if (q) {
     if (q.canWin) b += '<button class="go" data-do="zimo">ZI-MO</button>';
-    for (const k of q.kangs) b += `<button class="kang" data-do="kang" data-t="${k.t}">KANG${show([k.t])}</button>`;
+    for (const k of q.kangs) b += `<button class="kang" data-do="kang" data-t="${k.t}"><span class="w"><u>K</u>ANG</span>${show([k.t])}</button>`;
     if (sel >= 0) b += `<button class="go throw" data-do="throw">Buang ${tile(arr[sel])}</button>`;
   }
   const right = q?.type === 'turn' && timed ? `<button data-do="extend" aria-label="Tambah 15 detik, sisa ${m.ext?.[m.gameNo] ?? 2}" ${m.ext?.[m.gameNo] === 0 ? 'disabled' : ''}>${icon.clock}</button>`
     : '';
-  const newest = drawn ? arr.lastIndexOf(me.last) : -1, extra = p => p.melds.length || p.flowers.length ? melds(p) : '';
-  view.innerHTML = `<div class="table ${q ? '' : 'wait'}">
-  <div class="top"><button data-do="menu" aria-label="Jeda">${icon.pause}</button><div class="info"><b>Main ${m.gameNo + 1} dari ${m.rules.games}</b><b>Sisa <i class="left">${g.wall.length}</i> ubin</b><small>Angin meja: ${WINDS[g.tableWind]}</small></div><div class="joker">Joker ${tile(g.joker, true)}</div></div>
-  <div class="north">${seat(P[2], m, now === 2)}${extra(P[2])}</div>
+  const stacks = Math.ceil(g.wall.length / 2), newest = drawn ? arr.lastIndexOf(me.last) : -1, extra = p => p.melds.length || p.flowers.length ? melds(p) : '';
+  view.innerHTML = `<div class="table ${q ? '' : 'wait'}"><div class="cloth"></div>
+  <div class="top"><button data-do="menu" aria-label="Jeda">${icon.pause}</button><div class="info"><span>Main <b>${m.gameNo + 1}/${m.rules.games}</b></span><span>Angin meja <b>${WINDS[g.tableWind]}</b></span></div><div class="joker">Joker ${tile(g.joker, true)}</div></div>
+  <div class="north">${seat(P[2], m, now === 2)}<div class="backs">${standing(hidden(P[2]))}</div>${extra(P[2])}</div>
   <div class="board">
     <div class="flank l a">${seat(P[3], m, now === 3)}</div>${river(P[2], g, 'n')}<div class="flank r a">${seat(P[1], m, now === 1)}</div>
-    <div class="mid">${river(P[3], g, 'w')}${q?.type === 'claim' ? `<div class="big">${tile(q.t)}</div>`
-      : `<div class="dial">${now >= 0 ? `<svg class="d${now}" viewBox="0 0 56 56" aria-hidden="true"><path d="M20 6h16v22h12L28 51 8 28h12z" fill="currentColor"/></svg>` : ''}</div>`}${river(P[1], g, 'e')}</div>
+    <div class="mid">${sideHand(hidden(P[3]), 'l')}${wall(Math.min(20, stacks), 'l')}${river(P[3], g, 'w')}<div class="dial ${now < 0 ? '' : 'd' + now}"><i></i><i></i><i></i><i></i>${q?.type === 'claim' ? tile(q.t) : ''}<b class="left" aria-label="Sisa ${g.wall.length} ubin">${led(g.wall.length)}</b></div>${river(P[1], g, 'e')}${wall(Math.max(0, stacks - 20), 'r')}${sideHand(hidden(P[1]), 'r')}</div>
     <div class="flank l b">${extra(P[3])}</div>${river(me, g, 's')}<div class="flank r b">${extra(P[1])}</div></div>
   <div class="say" role="status"><b>${big}</b></div>
   <div class="act ${b.split('<button').length > 5 ? 'many' : ''}">${b}</div>
@@ -179,8 +182,8 @@ function fit() {
   const key = [innerWidth, innerHeight, match.cfg.seed, match.gameNo].join();
   if (key !== sizeFor) { sizeFor = key; step = 0; }
   el.style.removeProperty('--m');
-  const base = parseInt(getComputedStyle(el).getPropertyValue('--m')), sizes = []; // [discards, other players' sets]
-  for (let d = 46; d >= 22; d--) sizes.push([d, base]);
+  const own = getComputedStyle(el).getPropertyValue('--m'), base = Math.round(parseFloat(own) * (own.includes('vh') ? innerHeight / 100 : 1)), sizes = []; // [discards, other players' sets]
+  for (let d = innerWidth >= 1000 ? Math.max(46, Math.round(innerHeight / 14)) : 46; d >= 22; d--) sizes.push([d, base]);
   for (let m = base - 1; m >= 13; m--) sizes.push([22, m]);
   for (let d = 21; d >= 11; d--) sizes.push([d, 13]);
   for (; ; step++) {
@@ -203,6 +206,28 @@ view.addEventListener('click', e => {
   if (d.do === 'kang') return act(match.q.type === 'turn' ? { a: 'kang', t: +d.t } : { a: 'kang' });
   if (d.do === 'chi') return act({ a: 'chi', s: +d.s });
   handlers[d.do]?.(d, b);
+});
+
+// keyboard: arrows choose a tile, Enter throws it, letters answer a call, Esc pauses
+const KEYS = { h: ['hu', 'zimo'], p: ['pong'], k: ['kang'], c: ['chi'], l: ['pass'] };
+addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || !document.body.classList.contains('playing')) return;
+  const on = document.activeElement?.closest('button'), k = e.key.toLowerCase();
+  if (!sheet.hidden) {
+    if (k === 'escape') sheet.querySelector('[data-do=close]')?.click();
+    else if (k === 'enter' && !on && !e.repeat) sheet.querySelector('.foot .go')?.click();
+    return;
+  }
+  if (k === 'escape') return menu();
+  const q = match?.q; if (!q || e.repeat && !k.startsWith('arrow')) return;
+  if (k === '2' || k === '3') return view.querySelectorAll('.act .chi')[k - 1]?.click();
+  if (KEYS[k]) return KEYS[k].some(d => { const b = view.querySelector(`.act [data-do=${d}]`); b?.click(); return b; });
+  if (q.type !== 'turn') return;
+  if (k === 'enter' && !on && sel >= 0) return throwAt(sel);
+  const step = { arrowleft: -1, arrowright: 1 }[k]; if (!step) return;
+  e.preventDefault(); let i = sel < 0 ? (step > 0 ? -1 : arr.length) : sel;
+  do i += step; while (arr[i] === 'J');
+  if (i >= 0 && i < arr.length) { sel = i; play('pick'); drawTable(); }
 });
 
 // drag a tile to rearrange the hand; works while others play too
@@ -257,13 +282,13 @@ const sheetDo = {
   home() { match = null; route(); },
 };
 const handHtml = (p, g, won = -1) => `<div class="show">${p.melds.map(m => `<span class="m">${meldTiles(m)}</span>`).join('')}${Array(p.j).fill(`<span>${tile(g.joker, true)}</span>`).join('')}${handList(p).map(t => `<span>${tile(t)}</span>`).join('')}${won >= 0 ? `<span class="new">${tile(won)}</span>` : ''}</div>`;
-const scoreRow = (m, d, open) => { const top = Math.max(...m.scores); return `<div class="res">${m.scores.map((x, i) => `<div class="${x === top ? 'top' : ''}">${av(botKey(m, i, open))}<b>${x}</b>${d ? sign(d[i]) : i ? esc(BOTS[m.cfg.bots[i - 1]].name) : 'Anda'}</div>`).join('')}</div>`; };
+const scoreRow = (m, d) => { const top = Math.max(...m.scores); return `<div class="res">${m.scores.map((x, i) => `<div class="${x === top ? 'top' : ''}">${d ? NICK[i] : botName(m, i)}<b>${x}</b>${d ? sign(d[i]) : ''}</div>`).join('')}</div>`; };
 const move = a => a.a === 'discard' ? tile(a.t) : { pass: 'Lewat', zimo: 'ZI-MO', hu: 'HU' }[a.a] || a.a.toUpperCase();
 const mistake = x => `<div class="mis">${x.claim !== null ? tile(x.claim) : ''}${x.a.a === 'discard' ? move(x.a) : `<b>${move(x.a)}</b>`}${icon.arrow}${x.best.a === 'discard' ? `<span class="good">${move(x.best)}</span>` : `<b class="good">${move(x.best)}</b>`}<span class="soft sm">${x.best.plan ? planLabel(x.best.plan) : ''}</span><em>−${f(x.loss)}</em></div>`;
 function finishGame() {
   stop(); const m = match, r = m.result, g = r.g, last = m.gameNo + 1 >= m.rules.games, w = r.winner !== undefined ? g.players[r.winner] : null;
   const mult = r.type === 'zimo' ? RULES.zimoMult : RULES.huMult;
-  showSheet(`${w ? `<div class="hero">${av(botKey(m, w.seat))}<h1>${w.seat ? NICK[w.seat] + ' menang' : 'Anda menang!'}</h1><div class="num"><b>${r.points * mult}</b><span>${r.points} × ${mult}</span></div></div>${handHtml(w, g, r.type === 'hu' ? r.tile : -1)}
+  showSheet(`${w ? `<div class="hero"><h1>${w.seat ? NICK[w.seat] + ' menang' : 'Anda menang!'}</h1><div class="num"><b>${r.points * mult}</b><span>${r.points} × ${mult}</span></div></div>${handHtml(w, g, r.type === 'hu' ? r.tile : -1)}
     <div class="chips">${r.items.map(([a, v]) => `<span>${esc(a.replace(/ \(.*\)/, ''))} <b>+${v}</b></span>`).join('')}</div>` : '<h1>Seri, ubin habis</h1>'}
   ${scoreRow(m, r.deltas)}${m.mistakes.length ? `<h2 style="margin-top:4px">Lebih baik begini</h2>${m.mistakes.map(mistake).join('')}` : `<div class="mis">${icon.check}Main rapi, tanpa kesalahan besar</div>`}
   ${r.winner !== 0 ? handHtml(g.players[0], g) : ''}
@@ -276,7 +301,7 @@ function finishRound() {
   const all = store.get('rounds', []); if (!all.some(x => x.id === round.id)) all.push(round); store.set('rounds', all); store.del('round'); sync();
   const sum = k => m.games.reduce((a, g) => a + g[k], 0);
   play(rank === 1 ? 'win' : 'lose');
-  showSheet(`<div class="hero">${av('you')}<h1>${rank === 1 ? 'Juara 1!' : 'Peringkat ' + rank}</h1><div class="num"><b>${s[0]}</b><span>skor</span></div></div>${scoreRow(m, null, true)}
+  showSheet(`<div class="hero"><h1>${rank === 1 ? 'Juara 1!' : 'Peringkat ' + rank}</h1><div class="num"><b>${s[0]}</b><span>skor</span></div></div>${scoreRow(m)}
   <div class="stats"><div><b>${m.games.filter(g => g.winner === 0).length}/${m.rules.games}</b>menang</div><div><b>${pc(sum('same') / Math.max(1, sum('decisions')))}</b>langkah tepat</div><div><b>−${f(sum('loss'))}</b>skor terbuang</div></div>
   <div class="foot"><button data-do="home">Selesai</button><button class="go" data-do="again">Main lagi</button></div>`);
   match = null;
@@ -285,10 +310,10 @@ function finishRound() {
 // ---------- pages ----------
 function home() {
   const saved = store.get('round', null);
-  view.innerHTML = `<div class="title"><div class="logo"><div class="fan">${[31, 13, 4, 18, 32].map((t, i) => `<i style="transform:translateY(${Math.abs(i - 2) * 9}px) rotate(${(i - 2) * 9}deg)">${tile(t, i === 2)}</i>`).join('')}</div><h1>Majiang<br><b>108</b></h1></div>
-  <div class="tables" role="group" aria-label="Lawan">${Object.entries(TABLES).map(([k, t]) => `<button data-do="set" data-k="table" data-v="${k}" class="${set.table === k ? 'on' : ''}" aria-pressed="${set.table === k}"><span class="trio">${t.show.map(av).join('')}</span>${t.name}</button>`).join('')}</div>
+  view.innerHTML = `<div class="title"><div class="cloth"></div><div class="logo"><div class="fan">${[31, 13, 4, 18, 32].map((t, i) => `<i style="transform:translateY(${Math.abs(i - 2) * 9}px) rotate(${(i - 2) * 9}deg)">${tile(t, i === 2)}</i>`).join('')}</div><h1>Majiang <b>108</b></h1></div><div class="box"><h1>Permainan baru</h1>
+  <div class="tables" role="group" aria-label="Lawan">${Object.entries(TABLES).map(([k, t]) => `<button data-do="set" data-k="table" data-v="${k}" class="${set.table === k ? 'on' : ''}" aria-pressed="${set.table === k}">${t.name}</button>`).join('')}</div>
   <div class="pair">${seg('level', [['pemula', 'Pemula'], ['lanjutan', 'Min. 5']])}${seg('mode', [['latihan', 'Santai'], ['tanding', 'Tanding']])}</div>
-  <div>${saved ? `<button class="go big" data-do="resume">${icon.play}<span>Lanjutkan<small>Main ${Math.max(1, saved.answers?.length || 1)} dari 8, ubin yang sama</small></span></button><button data-do="start" style="width:100%;margin-top:10px">Babak baru, ubin diacak</button>` : `<button class="go big" data-do="start">${icon.play}Main</button>`}</div></div>`;
+  <div>${saved ? `<button class="go big" data-do="resume">${icon.play}<span>Lanjutkan<small>Main ${Math.max(1, saved.answers?.length || 1)} dari 8, ubin yang sama</small></span></button><button data-do="start" style="width:100%;margin-top:10px">Babak baru, ubin diacak</button>` : `<button class="go big" data-do="start">${icon.play}Main</button>`}</div></div></div>`;
 }
 const handlers = {
   menu, sort() { manual = false; drawTable(); }, extend() { match.extend?.(); },
@@ -303,7 +328,7 @@ const handlers = {
 let labTable = 'campur', labGroup = 'pairs', simState = null, simStop = null, simPick = store.get('simpick', { p: ['seimbang', 'cepat', 'pembalap', 'pemula'], rounds: 100, level: 'lanjutan' });
 const tabs = (act, cur, list) => `<div class="seg" role="group">${list.map(([k, n]) => `<button data-do="${act}" data-v="${k}" class="${k === cur ? 'on' : ''}" aria-pressed="${k === cur}">${n}</button>`).join('')}</div>`;
 const bars = rows => { const max = Math.max(...rows.map(r => r[1])); return `<div class="bars">${rows.map(([who, v, cls]) => `<span class="who">${who}</span><i class="${cls || ''}" style="width:${Math.max(1, 100 * v / max)}%"></i><b>${f(v)}</b>`).join('')}</div>`; };
-const who = k => av(k) + BOTS[k].name;
+const who = k => BOTS[k].name;
 function lab() {
   const y = view.scrollTop; let top = '';
   if (analysis) {
@@ -316,12 +341,12 @@ function lab() {
     <h2>Tangan awal mana yang bagus?</h2>${tabs('group', labGroup, [['pairs', 'Pasangan'], ['joker', 'Joker'], ['suit', 'Satu motif']])}
     ${bars(g.rows.filter(r => r.games >= 100).map(r => [r.label, r.avg]))}<p class="soft sm">Skor rata-rata per permainan.</p>`;
   }
-  view.innerHTML = `<div class="pad">${top}<h2>Adu bot</h2><div class="picks">${simPick.p.map((v, i) => `<label for="sim-${i}">${av(v)}<select id="sim-${i}" aria-label="Kursi ${i + 1}">${Object.entries(BOTS).map(([k, b]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${b.name}</option>`).join('')}</select></label>`).join('')}</div>
+  view.innerHTML = `<div class="pad">${top}<h2>Adu bot</h2><div class="picks">${simPick.p.map((v, i) => `<label for="sim-${i}">Kursi ${i + 1}<select id="sim-${i}" aria-label="Kursi ${i + 1}">${Object.entries(BOTS).map(([k, b]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${b.name}</option>`).join('')}</select></label>`).join('')}</div>
   <div class="pair" style="margin-bottom:12px"><label>Babak<select id="sim-rounds">${[40, 100, 400, 1000].map(n => `<option ${n === simPick.rounds ? 'selected' : ''}>${n}</option>`).join('')}</select></label><label>Tingkat<select id="sim-level"><option value="lanjutan">Min. 5</option><option value="pemula" ${simPick.level === 'pemula' ? 'selected' : ''}>Pemula</option></select></label></div>
   <button class="go big" data-do="${simStop ? 'stopsim' : 'run'}">${simStop ? 'Berhenti' : icon.play + 'Jalankan'}</button><div id="simout" aria-live="polite" style="margin-top:16px"></div></div>`;
   view.scrollTop = y; simDraw();
 }
-view.addEventListener('change', e => { const m = /^sim-(\d)$/.exec(e.target.id); if (m) { simPick.p[+m[1]] = e.target.value; store.set('simpick', simPick); e.target.previousElementSibling.outerHTML = av(e.target.value); } });
+view.addEventListener('change', e => { const m = /^sim-(\d)$/.exec(e.target.id); if (m) { simPick.p[+m[1]] = e.target.value; store.set('simpick', simPick); } });
 function simDraw() {
   const o = $('#simout'); if (!o || !simState) return;
   const r = simState.stats ? Object.entries(simState.stats).map(([k, a]) => [k, summary(a)]).sort((a, b) => b[1].score - a[1].score) : [];
@@ -345,14 +370,14 @@ function runSim() {
 function log() {
   const all = store.get('rounds', []), srv = store.get('server', {}), n = all.length;
   const server = hosted ? '' : `<details><summary>Server saya</summary><label style="margin-top:10px">Alamat<input id="server-url" type="url" placeholder="https://" value="${esc(srv.url || '')}"></label><label style="margin:10px 0">Kunci<input id="server-key" type="password" autocomplete="off" value="${esc(srv.key || '')}"></label><button data-do="sync">Sambungkan</button></details>`;
-  if (!n) { view.innerHTML = `<div class="pad"><div class="empty">${av('you')}<h1>Belum ada babak</h1><a href="#main" class="soft">Main dulu, yuk</a></div>${server}</div>`; return; }
+  if (!n) { view.innerHTML = `<div class="pad"><div class="empty"><h1>Belum ada babak</h1><a href="#main" class="soft">Main dulu, yuk</a></div>${server}</div>`; return; }
   const G = all.flatMap(r => r.games), wins = G.filter(g => g.winner === 0), avg = all.reduce((a, r) => a + r.scores[0], 0) / n;
   const me = { win: wins.length / G.length, points: wins.reduce((a, g) => a + g.points, 0) / Math.max(1, wins.length), opened: G.filter(g => g.open).length / G.length };
   let like = '';
   if (analysis && G.length >= 24) {
     const d = s => Math.abs(s.points - me.points) / 2 + Math.abs(s.opened - me.opened) / 0.15 + Math.abs(s.win - me.win) / 0.08;
     const near = [...analysis.tables.campur.styles].sort((a, b) => d(a) - d(b))[0];
-    like = `<h2>Gaya Anda mirip</h2><div class="log">${av(near.key)}<span>${near.name}<br><span class="soft sm">${BOTS[near.key].about}</span></span></div>`;
+    like = `<h2>Gaya Anda mirip</h2><div class="log"><span>${near.name}<br><span class="soft sm">${BOTS[near.key].about}</span></span></div>`;
   }
   const stat = (v, t) => `<div><b>${v}</b>${t}</div>`;
   view.innerHTML = `<div class="pad"><h1>Rata-rata ${f(avg)}</h1><div class="stats">${stat(n, 'babak')}${stat(pc(all.filter(r => r.rank === 1).length / n), 'juara 1')}${stat(pc(me.win), 'menang')}${stat(f(me.points, 1), 'poin per HU')}${stat(pc(G.filter(g => g.type === 'hu' && g.from === 0).length / G.length), 'memberi HU')}${stat('−' + f(G.reduce((a, g) => a + g.loss, 0) / n), 'terbuang')}</div>${like}
