@@ -8,7 +8,7 @@ The interface switches between Indonesian and English (ID / EN in the menu bar, 
 
 ## Play
 
-- **Phone or web:** deploy to Vercel (below), open the address, then "Add to Home Screen". It also works offline after the first visit.
+- **Phone or web:** host it (below), open the address, then "Add to Home Screen". It also works offline after the first visit.
 - **On a computer:** `npm run play`, then open the printed address. Needs Node 22 or newer; nothing to install.
 
 | Screen | What it does |
@@ -38,19 +38,24 @@ See [docs/findings.md](docs/findings.md); full tables are in `results/`.
 
 ## Host it
 
-- **Front (Vercel):** import this repository. `vercel.json` already points at `app/`; there is no build step.
-- **Back (optional, your server):** shares history between devices and runs large simulations.
+One container serves the game and the accounts; the only other part is a Postgres database. In Coolify:
 
-```sh
-docker build -f server/Dockerfile -t mahjong-ntb .
-docker run -d -p 8109:8109 -v mahjong-data:/data -e ACCESS_KEY=<16+ random characters> -e ALLOW_ORIGIN=https://<your-app>.vercel.app mahjong-ntb
-```
+1. **Database:** new resource, PostgreSQL. Start it, copy its internal URL, and turn on scheduled backups (kept off the server, for example on S3).
+2. **App:** new resource from this repository, same project and server. Build pack `Dockerfile`, base directory `/`, Dockerfile location `/server/Dockerfile`, port `3000`.
+3. Environment variable `DATABASE_URL` = the internal URL from step 1. Tables are created on the first start.
+4. Domain `https://your-domain`, then deploy. `/health` answers when the app and database work.
 
-Put it behind HTTPS, then enter the address and key in the app under Riwayat. `POST /simulate` takes `{"players":["seimbang","cepat","pemula","acak"],"rounds":1000}`.
+HTTPS is needed for safe sign-in and for playing offline. Without the server (`npm run play`, or `app/` on any static host) the game works the same, but without accounts.
+
+**What is saved.** Guests: in their browser only. Signed-in users: finished rounds, the unfinished round and settings, on the server and in the browser. Play continues without a connection and is sent later. If two devices change the same unfinished round, the latest move wins.
+
+**Forgotten password.** There is no email, so you reset it. In the app's terminal in Coolify: `npm run reset-password -- <username>`. It prints a new password and signs the user out everywhere.
+
+**Test the server** with an empty database: `cd server && npm install && TEST_DATABASE_URL=postgres://... npm test`. It clears that database, so never use the real one.
 
 ## Layout
 
-`app/` web app, `app/engine/` rules, scoring and bots (shared by app, tools and server), `tools/` command line, `server/` backend, `docs/` handover, study sheet and findings.
+`app/` web app, `app/engine/` rules, scoring and bots (shared by app, tools and server), `tools/` command line, `server/` accounts and saving, `docs/` handover, study sheet and findings.
 
 ## Rules
 

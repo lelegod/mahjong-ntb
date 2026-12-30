@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../app', import.meta.url)), port = +process.env.PORT || 8108;
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.webmanifest': 'application/manifest+json' };
 createServer(async (q, r) => {
+  if (q.url.startsWith('/api/')) return r.writeHead(204).end(); // no accounts here, see server/
   try {
     const path = normalize(join(root, decodeURIComponent(new URL(q.url, 'http://x').pathname)));
     if (path !== root + sep && !path.startsWith(root + sep)) throw 0;

@@ -23,9 +23,17 @@ export const EN = {
   'Tangan awal mana yang bagus?': 'Which starting hands are good?', Pasangan: 'Pairs', Joker: 'Joker', 'Satu motif': 'One suit', 'Skor rata-rata per permainan.': 'Average score per game.',
   'Adu bot': 'Bot against bot', Babak: 'Rounds', Tingkat: 'Level', Berhenti: 'Stop', Jalankan: 'Run', juara: '1st',
   // history
-  'Server saya': 'My server', Alamat: 'Address', Kunci: 'Key', Sambungkan: 'Connect', Tersambung: 'Connected', 'Gagal tersambung': 'Could not connect', 'Belum ada babak': 'No rounds yet', 'Main dulu, yuk': 'Play one first',
+  'Belum ada babak': 'No rounds yet', 'Main dulu, yuk': 'Play one first',
   'Gaya Anda mirip': 'You play most like', 'Rata-rata {0}': 'Average {0}', babak: 'rounds', 'juara 1': '1st place', 'poin per HU': 'points per HU', 'memberi HU': 'gave a HU', terbuang: 'lost', Terakhir: 'Latest', 'Salin data': 'Copy data', Hapus: 'Delete',
   'Yakin hapus?': 'Really delete?', Tersalin: 'Copied', 'Gagal menyalin': 'Could not copy',
+  // account
+  Masuk: 'Sign in', 'Buat akun': 'Create account', 'Buat akun baru': 'Create a new account', 'Sudah punya akun': 'I already have an account', Keluar: 'Sign out', 'Yakin keluar?': 'Really sign out?', 'Nama pengguna': 'Username', 'Kata sandi': 'Password', Lihat: 'Show', Tutup: 'Hide', Simpan: 'Save',
+  'Kata sandi, minimal 8 karakter': 'Password, at least 8 characters', 'Kata sandi sekarang': 'Current password', 'Kata sandi baru, minimal 8 karakter': 'New password, at least 8 characters', 'Ganti kata sandi': 'Change password', 'Kata sandi diganti': 'Password changed',
+  'Hapus akun': 'Delete account', 'Akun, riwayat, dan permainan akan terhapus selamanya.': 'Your account, history and games will be deleted for good.', 'Masuk agar riwayat tersimpan di semua perangkat': 'Sign in to keep your history on every device', 'Masuk lagi untuk menyimpan permainan.': 'Sign in again to save your games.',
+  'Simpan kata sandi di browser. Tanpa email, kata sandi yang lupa tidak bisa dikirim ulang.': 'Save the password in your browser. Without an email address, a forgotten password cannot be sent to you.',
+  'Menyimpan…': 'Saving…', 'Semua tersimpan': 'Everything is saved', 'Belum tersimpan, menunggu koneksi': 'Not saved yet, waiting for a connection', 'Nama 3 sampai 20 huruf atau angka, tanpa spasi': 'Use 3 to 20 letters or numbers, no spaces', 'Kata sandi minimal 8 karakter': 'The password needs at least 8 characters',
+  'Kata sandi tidak boleh sama dengan nama': 'The password cannot be the same as the name', 'Nama itu sudah dipakai': 'That name is taken', 'Nama atau kata sandi salah': 'Wrong name or password', 'Terlalu banyak percobaan. Coba lagi 15 menit lagi.': 'Too many tries. Try again in 15 minutes.', 'Silakan masuk lagi': 'Please sign in again',
+  'Ada masalah di server, coba lagi': 'Something went wrong on the server, try again', 'Tidak ada koneksi, coba lagi': 'No connection, try again',
   // bots
   Seimbang: 'Balanced', 'Tangan besar': 'Big hands', 'Pemburu Seragam': 'Flush hunter', 'Pemburu Pasangan': 'Pairs hunter', Tertutup: 'Concealed', Bertahan: 'Defensive', Adaptif: 'Adaptive', 'Asal buang': 'Random', Pemula: 'Beginner', Pembalap: 'Racer', Lumayan: 'Decent',
   'Pilih peluang × poin terbaik': 'Picks the best chance × points', 'Menang kecil secepatnya': 'Small wins as fast as possible', 'Rela lambat demi tangan 15+ poin': 'Goes slowly for hands of 15+ points', 'Mengutamakan satu motif': 'Prefers one suit', 'Mengutamakan Tujuh Pasangan': 'Prefers Seven Pairs',

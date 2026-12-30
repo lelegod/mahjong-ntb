@@ -1,11 +1,13 @@
 # Build from the repository root: docker build -f server/Dockerfile -t mahjong-ntb .
 FROM node:22-alpine
 WORKDIR /srv
-COPY package.json ./
-COPY app/engine app/engine
-COPY tools tools
+COPY server/package.json server/package-lock.json server/
+RUN npm ci --omit=dev --prefix server
+COPY app app
 COPY server server
-ENV DATA_DIR=/data
-VOLUME /data
-EXPOSE 8109
-CMD ["node", "server/index.js"]
+WORKDIR /srv/server
+USER node
+ENV NODE_ENV=production PORT=3000
+EXPOSE 3000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s CMD wget -qO- http://127.0.0.1:3000/health || exit 1
+CMD ["node", "index.js"]

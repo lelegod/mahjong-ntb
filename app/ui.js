@@ -6,18 +6,13 @@ import { parse, WINDS } from './engine/tiles.js';
 import { RULES } from './engine/rules.js';
 import { pointsSoFar } from './engine/score.js';
 import { lang, tr } from './i18n.js';
+import { account, changePassword, deleteAccount, enter, leave as signOut, startAccount, store } from './account.js';
 import { BOTS, planLabel } from './engine/bots.js';
 import { summary, tournament, mainHand, place } from './engine/sim.js';
 
 const $ = s => document.querySelector(s), view = $('#view'), sheet = $('#sheet');
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const store = {
-  get(k, d) { try { return JSON.parse(localStorage.getItem('mj.' + k)) ?? d; } catch { return d; } },
-  set(k, v) { try { localStorage.setItem('mj.' + k, JSON.stringify(v)); } catch { /* private mode: play on without saving */ } },
-  del(k) { try { localStorage.removeItem('mj.' + k); } catch { /* nothing saved */ } },
-};
 const f = (x, d = 0) => lang.now === 'en' ? x.toFixed(d) : x.toFixed(d).replace('.', ','), pc = x => f(100 * x) + '%', sign = x => (x > 0 ? '+' : '') + f(x);
-const hosted = /claude/.test(location.hostname); // the claude.ai page blocks calls to other servers
 const TABLES = {
   mudah: { name: 'Mudah', pick: ['acak', 'pemula', 'pemula'] },
   campur: { name: 'Campur', pick: ['pemula', 'pembalap|lumayan', 'seimbang|cepat|besar'] },
@@ -25,8 +20,9 @@ const TABLES = {
   rahasia: { name: 'Rahasia', pick: Array(3).fill(Object.keys(BOTS).join('|')) },
 };
 const NICK = ['Anda', 'Kanan', 'Seberang', 'Kiri'];
-const set = { table: 'campur', level: 'lanjutan', mode: 'latihan', tempo: 1100, sound: true, lang: 'id', ...store.get('set', {}) };
-setSound(set.sound); lang.now = set.lang;
+const set = { table: 'campur', level: 'lanjutan', mode: 'latihan', tempo: 1100, sound: true, lang: 'id' };
+function loadSet() { const s = store.get('set', {}); for (const k in set) if (typeof s[k] === typeof set[k]) set[k] = s[k]; if (!TABLES[set.table]) set.table = 'campur'; setSound(set.sound); lang.now = set.lang; }
+loadSet();
 const wind = i => tr(WINDS[i]);
 const label = t => t < 27 ? `${t % 9 + 1} ${tr(['aksara', 'koin', 'bambu'][t / 9 | 0])}` : t < 34 ? tr(['Timur', 'Selatan', 'Barat', 'Utara', 'Merah', 'Hijau', 'Putih'][t - 27]) : `${tr(t < 38 ? 'bunga merah' : 'bunga hitam')} ${(t - 34) % 4 + 1}`;
 let match = null, playing = false, timer = 0, clock = 0, sel = -1, shout = null, drop = false, moved = '', beat = ''; // beat: the move being shown right now
@@ -303,7 +299,7 @@ function finishRound() {
   stop(); const m = match, s = m.scores, rank = place(s, m.games, 0).rank;
   const round = { id: m.cfg.at + '-' + m.cfg.seed, at: m.cfg.at, level: m.cfg.level, mode: m.cfg.mode, bots: m.cfg.bots, scores: [...s], rank,
     games: m.games.map(g => ({ ...g, hand: g.winner === 0 ? mainHand(g.items) : null, items: undefined })) };
-  const all = store.get('rounds', []); if (!all.some(x => x.id === round.id)) all.push(round); store.set('rounds', all); store.del('round'); sync();
+  store.addRound(round); store.del('round');
   const sum = k => m.games.reduce((a, g) => a + g[k], 0);
   play(rank === 1 ? 'win' : 'lose');
   showSheet(`<div class="hero"><h1>${rank === 1 ? tr('Juara 1!') : tr('Peringkat {0}', rank)}</h1><div class="num"><b>${s[0]}</b><span>${tr('skor')}</span></div></div>${scoreRow(m)}
@@ -326,9 +322,15 @@ const handlers = {
   start() { store.del('round'); newRound(); },
   resume() { try { const s = store.get('round'); begin(new Match(s.cfg, s)); } catch (e) { console.error(e); match = null; store.del('round'); route(); } },
   table(d) { labTable = d.v; lab(); }, group(d) { labGroup = d.v; lab(); }, run() { runSim(); }, stopsim() { simStop?.(); },
-  wipe(d, b) { if (b.dataset.sure) { store.del('rounds'); log(); } else { b.dataset.sure = 1; b.textContent = tr('Yakin hapus?'); } },
+  wipe(d, b) { if (b.dataset.sure) { store.wipeRounds(); log(); } else { b.dataset.sure = 1; b.textContent = tr('Yakin hapus?'); } },
   async copy(d, b) { try { await navigator.clipboard.writeText(JSON.stringify(store.get('rounds', []))); b.textContent = tr('Tersalin'); } catch { b.textContent = tr('Gagal menyalin'); } },
-  async sync(d, b) { store.set('server', { url: $('#server-url').value.trim().replace(/\/+$/, ''), key: $('#server-key').value }); b.textContent = await sync() ? tr('Tersambung') : tr('Gagal tersambung'); },
+  signup() { signup = !signup; accountPage(); },
+  peek(d, b) { const i = b.parentElement.querySelector('input'), on = i.type === 'password'; i.type = on ? 'text' : 'password'; b.textContent = tr(on ? 'Tutup' : 'Lihat'); },
+  async signout(d, b) {
+    if (account.expired && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = tr('Yakin keluar?'); return; }
+    b.disabled = true; stop(); match = null;
+    try { await signOut(); location.hash = 'main'; } catch { b.disabled = false; b.textContent = tr('Tidak ada koneksi, coba lagi'); }
+  },
 };
 let labTable = 'campur', labGroup = 'pairs', simState = null, simStop = null, simPick = store.get('simpick', { p: ['seimbang', 'cepat', 'pembalap', 'pemula'], rounds: 100, level: 'lanjutan' });
 const tabs = (act, cur, list) => `<div class="seg" role="group">${list.map(([k, n]) => `<button data-do="${act}" data-v="${k}" class="${k === cur ? 'on' : ''}" aria-pressed="${k === cur}">${n}</button>`).join('')}</div>`;
@@ -373,8 +375,8 @@ function runSim() {
   if (simStop) lab();
 }
 function log() {
-  const all = store.get('rounds', []), srv = store.get('server', {}), n = all.length;
-  const server = hosted ? '' : `<details><summary>${tr('Server saya')}</summary><label style="margin-top:10px">${tr('Alamat')}<input id="server-url" type="url" placeholder="https://" value="${esc(srv.url || '')}"></label><label style="margin:10px 0">${tr('Kunci')}<input id="server-key" type="password" autocomplete="off" value="${esc(srv.key || '')}"></label><button data-do="sync">${tr('Sambungkan')}</button></details>`;
+  const all = store.get('rounds', []), n = all.length;
+  const server = account.on && !account.user ? `<p style="margin-top:14px"><a href="#akun">${tr('Masuk agar riwayat tersimpan di semua perangkat')}</a></p>` : '';
   if (!n) { view.innerHTML = `<div class="pad"><div class="empty"><h1>${tr('Belum ada babak')}</h1><a href="#main" class="soft">${tr('Main dulu, yuk')}</a></div>${server}</div>`; return; }
   const G = all.flatMap(r => r.games), wins = G.filter(g => g.winner === 0), avg = all.reduce((a, r) => a + r.scores[0], 0) / n;
   const me = { win: wins.length / G.length, points: wins.reduce((a, g) => a + g.points, 0) / Math.max(1, wins.length), opened: G.filter(g => g.open).length / G.length };
@@ -389,14 +391,53 @@ function log() {
   <h2>${tr('Terakhir')}</h2>${all.slice(-20).reverse().map(r => `<div class="log"><b class="r${+r.rank}">${+r.rank}</b><span>${new Date(+r.at).toLocaleDateString(lang.now === 'en' ? 'en-GB' : 'id-ID', { day: 'numeric', month: 'short' })}<br><span class="soft sm">${r.games.filter(g => g.winner === 0).length} ${tr('menang')}</span></span><em>${+r.scores[0]}</em></div>`).join('')}
   <div class="pair" style="margin-top:16px"><button data-do="copy">${tr('Salin data')}</button><button data-do="wipe">${tr('Hapus')}</button></div>${server}</div>`;
 }
-/** Sends rounds the server lacks and fetches those this device lacks. */
-async function sync() {
-  const s = store.get('server', {}); if (hosted || !s.url) return false;
+// ---------- account ----------
+let signup = false;
+const field = (name, text, auto, extra = '') => `<label>${text}<input name="${name}" autocomplete="${auto}" autocapitalize="none" spellcheck="false" required ${extra}></label>`;
+const secret = (name, text, auto) => `<div class="secret">${field(name, text, auto, `type="password" maxlength="200" ${auto === 'new-password' ? 'minlength="8"' : ''}`)}<button type="button" data-do="peek">${tr('Lihat')}</button></div>`;
+const status = () => account.state === 'saved' ? tr('Semua tersimpan') : account.state === 'saving' ? tr('Menyimpan…') : tr('Belum tersimpan, menunggu koneksi');
+function accountPage() {
+  const u = account.user;
+  if (u && !account.expired) {
+    const me = `<input name="username" autocomplete="username" value="${esc(u.name)}" hidden>`;
+    view.innerHTML = `<div class="pad slim"><h1>${esc(u.name)}</h1><p id="saved" class="soft" role="status">${status()}</p><button data-do="signout" class="wide">${tr('Keluar')}</button>
+    <details><summary>${tr('Ganti kata sandi')}</summary><form data-form="password">${me}${secret('password', tr('Kata sandi sekarang'), 'current-password')}${secret('next', tr('Kata sandi baru, minimal 8 karakter'), 'new-password')}<p class="bad" role="alert"></p><button class="go wide">${tr('Simpan')}</button></form></details>
+    <details><summary>${tr('Hapus akun')}</summary><form data-form="remove"><p class="soft sm">${tr('Akun, riwayat, dan permainan akan terhapus selamanya.')}</p>${me}${secret('password', tr('Kata sandi'), 'current-password')}<p class="bad" role="alert"></p><button class="wide">${tr('Hapus akun')}</button></form></details></div>`;
+    return;
+  }
+  const make = signup && !u;
+  view.innerHTML = `<div class="pad slim"><h1>${make ? tr('Buat akun') : tr('Masuk')}</h1>${u ? `<p class="soft">${tr('Masuk lagi untuk menyimpan permainan.')}</p>` : ''}
+  <form data-form="${make ? 'signup' : 'login'}">${field('username', tr('Nama pengguna'), 'username', `maxlength="20" ${make ? 'minlength="3" pattern="[A-Za-z0-9_.\\-]{3,20}"' : ''} value="${esc(u?.name || '')}"`)}${secret('password', make ? tr('Kata sandi, minimal 8 karakter') : tr('Kata sandi'), make ? 'new-password' : 'current-password')}
+  <p class="bad" role="alert"></p><button class="go big">${make ? tr('Buat akun') : tr('Masuk')}</button></form>
+  ${make ? `<p class="soft sm">${tr('Simpan kata sandi di browser. Tanpa email, kata sandi yang lupa tidak bisa dikirim ulang.')}</p>` : ''}
+  ${u ? `<button data-do="signout" class="wide">${tr('Keluar')}</button>` : `<button data-do="signup" class="wide">${make ? tr('Sudah punya akun') : tr('Buat akun baru')}</button>`}</div>`;
+}
+const problem = e => ({
+  bad_name: tr('Nama 3 sampai 20 huruf atau angka, tanpa spasi'), bad_password: tr('Kata sandi minimal 8 karakter'), same_password: tr('Kata sandi tidak boleh sama dengan nama'), taken: tr('Nama itu sudah dipakai'),
+  wrong: tr('Nama atau kata sandi salah'), too_many: tr('Terlalu banyak percobaan. Coba lagi 15 menit lagi.'), signed_out: tr('Silakan masuk lagi'),
+})[e.message] || (e.status ? tr('Ada masalah di server, coba lagi') : tr('Tidak ada koneksi, coba lagi'));
+view.addEventListener('submit', async e => {
+  e.preventDefault(); const form = e.target, kind = form.dataset.form, d = Object.fromEntries(new FormData(form)), b = form.querySelector('button:not([type])'), msg = form.querySelector('.bad');
+  if (b.disabled) return;
+  b.disabled = true; msg.textContent = '';
+  const keep = p => { if (window.PasswordCredential) navigator.credentials.store(new PasswordCredential({ id: d.username, password: p })).catch(() => {}); }; // the browser offers to save it
   try {
-    const r = await fetch(s.url + '/rounds', { method: 'POST', headers: { authorization: 'Bearer ' + s.key, 'content-type': 'application/json' }, body: JSON.stringify(store.get('rounds', [])) });
-    if (!r.ok) return false;
-    const all = await r.json(); all.sort((a, b) => a.at - b.at); store.set('rounds', all); return true;
-  } catch { return false; }
+    if (kind === 'password') { await changePassword(d.password, d.next); keep(d.next); accountPage(); $('#saved').textContent = tr('Kata sandi diganti'); return; }
+    stop(); match = null;
+    if (kind === 'remove') await deleteAccount(d.password); else { await enter(kind, d.username.trim(), d.password); keep(d.password); }
+    signup = false; if (location.hash === '#main') route(); else location.hash = 'main';
+  } catch (x) { console.warn(x.message); msg.textContent = problem(x); b.disabled = false; }
+});
+/** Something changed on the server or on another device. */
+function onNews(n) {
+  const h = location.hash.slice(1) || 'main';
+  if (n.set) loadSet();
+  if (n.set || n.user || h === 'akun') setLang();
+  if (n.round && match) { stop(); match = null; route(); } // played on elsewhere: continue from there
+  else if (!sheet.hidden) return; // a result is open: the page behind it is redrawn when it closes
+  else if (n.round && h === 'main' && !match || n.set && !match && h !== 'akun' || n.rounds && h === 'riwayat' || n.user && !match) route();
+  else markPage();
+  if ($('#saved')) $('#saved').textContent = status();
 }
 const HANDS = [['4 Deret Urut', '2', '234m 567p 345s 678s 88p'], ['4 Trio', '3', '444m 777p 333s 999s 55p'], ['Setengah Seragam', '3', '123m 456m 888m FFF EE'], ['Urutan Lengkap', '3', '123m 456m 789m 555s EE'], ['Campuran Terminal', '3', '111p 999s 999m NNN SS'], ['Tiga Surat Kecil', '3', 'CCC FFF PP 234m 678p'],
   ['Tujuh Pasangan', '10 / 20', '22m 55m 33p 77p 44s 99s EE'], ['Seragam Lengkap', '15 / 25', '123m 456m 777m 888m 22m'], ['Tiga Surat Besar', '20 / 30', 'CCC FFF PPP 456p 99m'], ['Semua Angin/Surat', '20 / 30', 'EEE SSS WWW CCC PP'], ['Semua Terminal', '20 / 30', '111m 999m 111p 999p 11s'], ['Empat Angin Kecil', '25 / 35', 'EEE SSS WWW NN 345m'],
@@ -413,20 +454,24 @@ const PAGES = [['main', 'Main', icon.play], ['simulasi', 'Simulasi', icon.chart]
 function setLang(v) {
   if (v) { set.lang = lang.now = v; store.set('set', set); }
   document.documentElement.lang = lang.now; $('#nav').setAttribute('aria-label', tr('Menu utama')); sheet.setAttribute('aria-label', tr('Hasil'));
-  $('#nav').innerHTML = PAGES.map(([k, n, i]) => `<a href="#${k}">${i}${tr(n)}</a>`).join('') + `<div class="lang" role="group" aria-label="${tr('Bahasa')}">${LANGS.map(([k, n]) => `<button data-v="${k}" lang="${k}" aria-label="${n}" aria-pressed="${k === lang.now}" class="${k === lang.now ? 'on' : ''}">${k.toUpperCase()}</button>`).join('')}</div>`;
+  $('#nav').innerHTML = PAGES.map(([k, n, i]) => `<a href="#${k}">${i}${tr(n)}</a>`).join('') + (account.on ? `<a href="#akun" class="who ${account.expired ? 'warn' : ''}">${icon.user}<span>${account.user ? esc(account.user.name) : tr('Masuk')}</span></a>` : '') + `<div class="lang" role="group" aria-label="${tr('Bahasa')}">${LANGS.map(([k, n]) => `<button data-v="${k}" lang="${k}" aria-label="${n}" aria-pressed="${k === lang.now}" class="${k === lang.now ? 'on' : ''}">${k.toUpperCase()}</button>`).join('')}</div>`;
 }
 $('#nav').addEventListener('click', e => { const v = e.target.closest('.lang button')?.dataset.v; if (v && v !== lang.now) { setLang(v); route(); } });
 setLang();
+function markPage() {
+  const h = location.hash.slice(1) || 'main';
+  document.querySelectorAll('nav a').forEach(a => { const on = a.hash === '#' + h; a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
+}
 function route() {
   const h = location.hash.slice(1) || 'main'; sheet.hidden = true; document.body.classList.remove('playing');
-  document.querySelectorAll('nav a').forEach(a => { const on = a.hash === '#' + h; a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
+  markPage();
   if (h !== 'main') stop();
   view.scrollTop = 0;
-  if (h === 'simulasi') lab(); else if (h === 'riwayat') log(); else if (h === 'panduan') guide();
+  if (h === 'simulasi') lab(); else if (h === 'riwayat') log(); else if (h === 'panduan') guide(); else if (h === 'akun' && account.on) accountPage();
   else if (match) { playing = true; drawTable(); if (match.result) finishGame(); else if (match.q) startClock(); else loop(); } else home();
 }
 addEventListener('hashchange', route);
 route();
 fetch('data/analysis.json').then(r => r.ok ? r.json() : null).then(d => { analysis = d; if (/simulasi|riwayat/.test(location.hash)) route(); }).catch(() => {});
-sync();
-if (!hosted && 'serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
+startAccount(onNews);
+if (!/claude/.test(location.hostname) && 'serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
