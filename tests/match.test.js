@@ -12,3 +12,18 @@ test('a saved round replays to exactly the same result', () => {
   assert.deepEqual(r.games, m.games);
   assert.ok(m.games.every(g => g.loss === 0), 'following the advice costs nothing');
 });
+test('the person is only asked about a discard they can really take', () => {
+  let asked = 0, silent = 0;
+  for (let seed = 1; seed <= 6; seed++) {
+    const m = new Match({ ...cfg, seed }); m.start();
+    while (true) {
+      const s = m.advance();
+      if (s === 'you') {
+        const q = m.q;
+        if (q.type === 'claim') { asked++; assert.ok(q.canWin || q.pong || q.kang || q.chi.length); }
+        m.answer(pick(m));
+      } else if (s === 'end') { silent += m.answers[m.gameNo].length - m.games.at(-1).decisions; if (!m.next()) break; }
+    }
+  }
+  assert.ok(asked > 20); assert.ok(silent > 0, 'hands below the minimum were passed without a question');
+});

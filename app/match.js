@@ -5,6 +5,9 @@ import { rng } from './engine/tiles.js';
 import { playGame, tableWindFor, nextDealer } from './engine/game.js';
 import { BOTS, advise, STYLES } from './engine/bots.js';
 
+/** A finished hand below the minimum cannot be won, so it is not offered. */
+const canTake = q => q.type === 'turn' || q.canWin || q.pong || q.kang || q.chi.length > 0;
+
 export class Match {
   /** cfg: { seed, bots:[3 keys], level:'lanjutan'|'pemula', mode:'latihan'|'tanding', hidden, dealer } */
   constructor(cfg, saved) {
@@ -28,7 +31,9 @@ export class Match {
     if (q.seat === 0) {
       const a = this.answers[this.gameNo][this.pos];
       if (a) { this.apply(a); return 'bot'; }
-      this.replaying = false; this.q = q; return 'you';
+      this.replaying = false;
+      if (!canTake(q)) { this.answer({ a: 'pass' }); return 'bot'; } // nothing to take, so nothing to ask
+      this.q = q; return 'you';
     }
     this.step = this.it.next(this.bots[q.seat](q)); return 'bot';
   }
@@ -39,7 +44,7 @@ export class Match {
   }
   advice(q = this.q) { return q._advice ||= advise(q, STYLES.seimbang); }
   judge(q, a) { // compare with the balanced bot; val is expected score
-    if (q.g.players[0].dead || a.slow) return;
+    if (q.g.players[0].dead || a.slow || !canTake(q)) return;
     const o = this.advice(q), best = o[0], mine = o.find(x => x.a === a.a && (a.t === undefined || x.t === a.t) && (a.s === undefined || x.s === a.s));
     const win = x => x && (x.a === 'hu' || x.a === 'zimo');
     let loss = 0, kind = 'choice';

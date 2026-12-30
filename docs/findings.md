@@ -31,5 +31,5 @@ Fixed styles lose a little more at the strong table: Tangan besar -10 ±9, Pembu
 
 ## Limits
 
-- The bots' judgement was tuned by simulation, so "Seimbang" is a decent player and not perfect play. The hints in the app come from it.
+- The bots' judgement was tuned by simulation, so "Seimbang" is a decent player and not perfect play. The review after each game comes from it.
 - With 21 comparisons per level, one or two can look significant by luck.

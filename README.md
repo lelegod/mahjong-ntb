@@ -9,7 +9,7 @@ Practice game, bots and simulations for the ORAMA Poin 108 rules. The app is in 
 
 | Screen | What it does |
 |---|---|
-| Main | 8-game rounds against three bots: Mudah, Campur, Kuat, or Rahasia (hidden until the end). *Latihan* shows points and advice. *Tanding* has the clock and punishes a false HU. Rounds are saved and can be resumed. |
+| Main | 8-game rounds against three bots: Mudah, Campur, Kuat, or Rahasia (hidden until the end). *Santai* has no clock, *Tanding* does. You are only asked when there is something to take, and nothing coaches you during play. The review comes after each game. Rounds are saved and can be resumed. |
 | Simulasi | Results of the big analysis, plus your own bot-against-bot runs on the phone. |
 | Riwayat | Your scores, mistakes, and which bot style you play most like (after 3 rounds). |
 | Poin | Point list and the rules that are still assumptions. |
