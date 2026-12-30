@@ -1,32 +1,71 @@
-// The same tile drawings as the study sheet (docs/study-sheet/build.py), as SVG strings.
-const R = '#c8202f', G = '#14804a', B = '#1d3f8f', K = '#1c1c1c', CN = '一二三四伍六七八九';
-const pip = (x, y, c, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/><circle cx="${x}" cy="${y}" r="${r * .62}" fill="none" stroke="#fff" stroke-width="1.1"/>`;
-const stick = (x, y, c) => `<rect x="${x - 2.3}" y="${y - 8.5}" width="4.6" height="17" rx="2.2" fill="${c}"/><path d="M${x - 2.3} ${y}h4.6" stroke="#fff"/>`;
-const grid = (ys, xs, r) => ys.flatMap(([y, c]) => xs.map(x => [x, y, c, r]));
-const P = [[[25, 42, R, 13]], [[25, 29, B, 8], [25, 55, G, 8]], [[14, 26, B, 7], [25, 42, R, 7], [36, 58, G, 7]],
-  [[16, 29, B, 7.5], [34, 29, G, 7.5], [16, 55, G, 7.5], [34, 55, B, 7.5]], [[14, 27, B, 6.8], [36, 27, G, 6.8], [25, 42, R, 6.8], [14, 57, G, 6.8], [36, 57, B, 6.8]],
-  grid([[26, G], [43, R], [59, R]], [17, 33], 6.5), [[12, 22, G, 5.6], [25, 27, G, 5.6], [38, 32, G, 5.6], ...grid([[47, R], [61, R]], [18, 32], 5.6)],
-  grid([[22, B], [35, B], [48, B], [61, B]], [18, 32], 5.4), grid([[25, G], [42, R], [59, B]], [12, 25, 38], 5.5)];
-const S = [[], [[25, 31, G], [25, 53, G]], [[25, 31, G], [16, 53, G], [34, 53, G]], [[16, 31, G], [34, 31, B], [16, 53, B], [34, 53, G]],
-  [[14, 31, G], [36, 31, B], [25, 42, R], [14, 53, B], [36, 53, G]], grid([[31, G], [53, B]], [13, 25, 37]), [[25, 24, R], ...grid([[42, G], [59, B]], [13, 25, 37])],
-  grid([[31, G], [53, B]], [10, 20, 30, 40]), [24, 42, 60].flatMap(y => [[13, y, G], [25, y, R], [37, y, B]])];
-const BIRD = `<path d="M12 60C20 56 20 46 22 38C24 30 30 27 34 31C40 37 36 50 26 52L18 64Z" fill="${G}"/><circle cx="33" cy="26" r="6" fill="${R}"/><path d="M38 24l7 2l-7 3z" fill="#d99a1c"/><circle cx="34.5" cy="25" r="1.3" fill="#fff"/><path d="M27 51v13M31 49v15" stroke="${R}" stroke-width="1.8"/>`;
-const T = (s, x, y, z, c, f = 'cj') => `<text x="${x}" y="${y}" font-size="${z}" fill="${c}" text-anchor="middle" class="${f}">${s}</text>`;
-const H = [['東', K, 'Timur'], ['南', K, 'Selatan'], ['西', K, 'Barat'], ['北', K, 'Utara'], ['中', R, 'Merah'], ['發', G, 'Hijau']];
-const memo = {};
-/** t: tile type, or 'back'. joker: draw it as a joker (gold). 'red' / 'black' draw a flower joker. */
-export function tile(t, joker = false) {
-  const key = t + '/' + joker; if (memo[key]) return memo[key];
-  if (t === 'back') return memo[key] = `<svg class="t" viewBox="0 0 50 72" aria-hidden="true"><rect x="1" y="3" width="48" height="68" rx="6" fill="#d9d2c0"/><rect x="1" y="1" width="48" height="64" rx="6" fill="#d9573f"/><path d="M25 14l12 19-12 19-12-19z" fill="none" stroke="#f3b9a6" stroke-width="2"/></svg>`;
-  let b = '';
-  if (t === 'red' || t === 'black') b = T(t === 'red' ? '春' : '梅', 25, 42, 28, t === 'red' ? R : K) + T('bunga', 25, 61, 11, '#7a5000', 'lt');
-  else if (t >= 34) { const n = (t - 34) % 4, r = t < 38; b = T((r ? '春夏秋冬' : '梅蘭菊竹')[n], 25, 46, 30, r ? R : K) + T(n + 1, 42, 15, 12, r ? R : K, 'lt'); }
-  else if (t === 33) b = `<rect x="11" y="12" width="28" height="37" rx="3" fill="none" stroke="${B}" stroke-width="3"/>` + T('Putih', 25, 63, 11, '#555', 'lt');
-  else if (t >= 27) { const [c, k, n] = H[t - 27]; b = T(c, 25, 45, 34, k) + T(n, 25, 63, 11, '#555', 'lt'); }
-  else {
-    const n = t % 9, s = t / 9 | 0; b = T(n + 1, 42, 14, 13, '#555', 'lt');
-    b += s === 0 ? T(CN[n], 21, 31, 24, K) + T('萬', 25, 61, 28, R) : s === 1 ? P[n].map(q => pip(...q)).join('') : n === 0 ? BIRD : S[n].map(q => stick(...q)).join('');
-  }
-  if (joker) b += T('★', 9, 15, 15, '#b87a00');
-  return memo[key] = `<svg class="t" viewBox="0 0 50 72" aria-hidden="true"><rect x="1" y="3" width="48" height="68" rx="6" fill="${joker ? '#c98a00' : '#b9ad92'}"/><rect x="1" y="1" width="48" height="66.5" rx="6" fill="${joker ? '#fff0bd' : '#fffdf6'}" stroke="${joker ? '#c98a00' : '#c9c1ae'}"/>${b}</svg>`;
+// Traditional tile faces, drawn in code. Every face is one <symbol> in a sprite, so a table full of tiles stays light.
+import { GLYPH } from './glyphs.js';
+const R = '#c3202b', G = '#0f7a45', B = '#1c3f94', INK = '#1b2a5e', K = '#17181c';
+const ch = (c, x, y, size, color, bold = 22) => { const [cx, cy, d] = GLYPH[c], s = size / 1000; return `<path transform="translate(${x} ${y}) scale(${s} ${-s}) translate(${-cx} ${-cy})" d="${d}" fill="${color}" stroke="${color}" stroke-width="${bold}" stroke-linejoin="round"/>`; };
+const ring = (n, r, f) => Array.from({ length: n }, (_, i) => f(+(r * Math.sin(2 * Math.PI * i / n)).toFixed(2), +(-r * Math.cos(2 * Math.PI * i / n)).toFixed(2), 360 * i / n)).join('');
+
+// circles: a coloured disc with a white ring and a small flower
+const coin = (x, y, r, c) => `<g transform="translate(${x} ${y})"><circle r="${r}" fill="${c}"/><circle r="${r * .77}" fill="none" stroke="#fffdf4" stroke-width="${r * .15}"/>${ring(6, r * .36, (a, b) => `<circle cx="${a}" cy="${b}" r="${r * .15}" fill="#fffdf4"/>`)}</g>`;
+const coins = (ys, xs, r) => ys.map(([y, c]) => xs.map(x => coin(x, y, r, c)).join('')).join('');
+const PIN = [
+  `<g transform="translate(25 33)"><circle r="19.500" fill="${G}"/><circle r="17.300" fill="#fffdf4"/>${ring(16, 14.6, (a, b) => `<circle cx="${a}" cy="${b}" r="1.700" fill="${B}"/>`)}<circle r="11.800" fill="${G}"/><circle r="10.300" fill="#fffdf4"/>${ring(8, 6, (a, b, t) => `<ellipse rx="2.100" ry="3.900" transform="translate(${a} ${b}) rotate(${t})" fill="${R}"/>`)}<circle r="2.500" fill="${G}"/></g>`,
+  coin(25, 18, 9.8, G) + coin(25, 47, 9.8, B),
+  coin(13, 15, 7.8, B) + coin(25, 33, 7.8, R) + coin(37, 51, 7.8, G),
+  coin(14.5, 18, 8.4, B) + coin(35.5, 18, 8.4, G) + coin(14.5, 47, 8.4, G) + coin(35.5, 47, 8.4, B),
+  coin(13, 15, 7.4, B) + coin(37, 15, 7.4, G) + coin(25, 33, 7.4, R) + coin(13, 51, 7.4, G) + coin(37, 51, 7.4, B),
+  coins([[14, G], [35, R], [51, R]], [16, 34], 7.4),
+  coin(11.5, 11, 5.8, G) + coin(25, 16.5, 5.8, G) + coin(38.5, 22, 5.8, G) + coins([[38, R], [53, R]], [17, 33], 6.7),
+  coins([[11, B], [25.7, B], [40.3, B], [55, B]], [16.5, 33.5], 6.6),
+  coins([[13, G], [33, R], [53, B]], [10.5, 25, 39.5], 6.6),
+];
+
+// bamboo: a stick with a knot at each end and in the middle
+const stick = (x, y, h, c, turn = 0) => { const k = h / 2; return `<g transform="translate(${x} ${y}) rotate(${turn})" fill="${c}"><rect x="-2.300" y="${-k + 1}" width="4.600" height="${h - 2}" rx="1.600"/>${[-k + 1.4, 0, k - 1.4].map(v => `<rect x="-3.400" y="${v - 1.4}" width="6.800" height="2.800" rx="1.400"/>`).join('')}<path d="M0 ${-k + 4}V-2.600M0 2.600V${k - 4}" stroke="#fffdf4" stroke-width="1.200" stroke-linecap="round"/></g>`; };
+const sticks = (ys, xs, h) => ys.map(y => xs.map(([x, c]) => stick(x, y, h, c)).join('')).join('');
+const g2 = [[15, G], [35, G]], g3 = [[11, G], [25, G], [39, G]];
+const BIRD = `<g stroke-linecap="round" stroke-linejoin="round"><path d="M8 57c11-3 23-3 35-1" stroke="#7a4a21" stroke-width="2.600" fill="none"/><path d="M36 56c3-3 5-4 8-4" stroke="${G}" stroke-width="2.200" fill="none"/>
+<path d="M24 40C17 46 11 52 7 62M27 42C21 49 17 55 14 63M30 43c-4 7-7 12-9 20" stroke="${G}" stroke-width="3.400" fill="none"/><path d="M22 45c-6 5-9 9-12 14M25 47c-4 5-7 9-9 14" stroke="${R}" stroke-width="1.300" fill="none"/>
+<path d="M29 15c8 1 11 8 9 16-2 9-8 15-15 15-5-6-4-14 0-19 3-4 5-7 6-12z" fill="${G}"/><path d="M24 27c-7 3-11 9-11 17 8 1 14-3 17-11z" fill="${B}"/><path d="M22 31c-4 3-6 6-7 11M26 32c-3 4-6 7-9 9" stroke="#fffdf4" stroke-width="1.100" fill="none"/>
+<path d="M34 28c2 5 0 10-4 14" stroke="#f2c14e" stroke-width="2" fill="none"/><circle cx="31" cy="14" r="6.300" fill="${R}"/><path d="M28 9c-2-3-2-5-1-7 2 1 3 3 4 5 0-2 1-4 3-5 1 3 0 5-1 7z" fill="${R}"/><path d="M36.500 12l8 2.500-8 2.600z" fill="#e0991d"/><circle cx="32.500" cy="12.800" r="1.700" fill="#fffdf4"/><circle cx="32.900" cy="12.800" r=".9" fill="${K}"/><path d="M27 46v9M31 45v10" stroke="#e0991d" stroke-width="1.700"/></g>`;
+const SOU = [BIRD, sticks([18, 48], [[25, G]], 25), stick(25, 18, 25, G) + sticks([48], g2, 25), sticks([18, 48], g2, 25),
+  sticks([18, 48], [[12, G], [38, G]], 25) + stick(25, 33, 25, R), sticks([18, 48], g3, 25), stick(25, 11.500, 16, R) + sticks([33, 53], g3, 17),
+  // eight: an M above a W
+  stick(9.5, 18, 25, G) + stick(40.5, 18, 25, G) + stick(19.5, 19, 21, G, -33) + stick(30.5, 19, 21, G, 33) + stick(9.5, 48, 25, G) + stick(40.5, 48, 25, G) + stick(19.5, 47, 21, G, 33) + stick(30.5, 47, 21, G, -33),
+  sticks([12, 33, 54], [[11, G], [25, R], [39, B]], 17)];
+
+// flowers: red characters are the seasons, black ones the plants
+const petals = (x, y, r, c, mid, n = 5) => `<g transform="translate(${x} ${y})">${ring(n, r * .62, (a, b) => `<circle cx="${a}" cy="${b}" r="${r * .5}" fill="${c}"/>`)}<circle r="${r * .34}" fill="${mid}"/></g>`;
+const rays = (x, y, r, c, mid, n = 14) => `<g transform="translate(${x} ${y})">${ring(n, r * .6, (a, b, t) => `<ellipse rx="${r * .15}" ry="${r * .42}" transform="translate(${a} ${b}) rotate(${t})" fill="${c}"/>`)}<circle r="${r * .3}" fill="${mid}"/></g>`;
+const line = (d, c, w) => `<path d="${d}" stroke="${c}" stroke-width="${w}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+const leaf = (x, y, l, t, c) => `<path transform="translate(${x} ${y}) rotate(${t})" d="M0 0C${l * .3} ${-l * .24} ${l * .7} ${-l * .2} ${l} 0 ${l * .7} ${l * .2} ${l * .3} ${l * .24} 0 0z" fill="${c}"/>`;
+const WOOD = '#6d4423';
+const FLOWER = [
+  line('M6 60C16 54 20 46 27 40 33 35 38 32 44 24M27 40c-6-3-9-7-10-12', WOOD, 2.6) + petals(17, 29, 6.5, '#f08aa8', '#fff3b8') + petals(42, 23, 6.5, '#f08aa8', '#fff3b8') + petals(31, 38, 7.5, '#ee7597', '#fff3b8') + petals(18, 50, 6.5, '#f6abc0', '#fff3b8') + leaf(35, 50, 10, 20, '#5aa646') + leaf(30, 54, 9, 60, '#5aa646'),
+  line('M27 62C28 52 27 44 28 36', G, 2.4) + `<ellipse cx="17" cy="55" rx="12" ry="5" fill="#3f9b5a"/><ellipse cx="38" cy="58" rx="9" ry="4" fill="#2c8049"/>` + `<g transform="translate(29 34)"><path d="M0 8C-14 6-16-4-15-8-8-7-3-2 0 8zM0 8C14 6 16-4 15-8 8-7 3-2 0 8z" fill="#f08aa8"/><path d="M0 9C-9 3-9-8-6-14-1-9 1-2 0 9zM0 9C9 3 9-8 6-14 1-9-1-2 0 9z" fill="#e9668d"/><path d="M0 9C-5 2-4-9 0-16 4-9 5 2 0 9z" fill="#f7b3c6"/></g>`,
+  line('M8 62C16 52 22 46 32 40M22 49c0-8-3-12-8-16M32 40c2-5 6-8 11-11', WOOD, 2.4) + [[14, 31, 9], [43, 27, 8.5], [32, 38, 10], [20, 48, 8], [40, 50, 8.5]].map(([x, y, r], i) => `<g transform="translate(${x} ${y}) rotate(${i * 25})">${ring(5, r * .45, (a, b, t) => `<path transform="translate(${a} ${b}) rotate(${t})" d="M0 ${-r * .62}L${r * .3} ${r * .3}H${-r * .3}z" fill="${i % 2 ? '#e8892b' : '#d2442c'}"/>`)}<circle r="${r * .34}" fill="${i % 2 ? '#e8892b' : '#d2442c'}"/></g>`).join(''),
+  line('M27 62V44', WOOD, 3) + `<path d="M27 18l11 15H16zM27 28l14 17H13zM27 40l16 17H11z" fill="#2c7a57"/><path d="M27 18l6 8c-4 2-8 2-12 0zM22 34l5-6 6 6c-4 2-7 2-11 0zM19 48l8-8 8 8c-5 2-11 2-16 0z" fill="#fff"/>` + [[9, 34], [44, 26], [44, 44], [8, 50]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.700" fill="#7fb6d6"/>`).join(''),
+  line('M7 61C13 53 16 48 24 43 30 39 32 32 43 28M24 43c7 1 11 5 16 12', '#4c2f1b', 2.8) + petals(20, 34, 6.5, '#d42b45', '#ffd86b') + petals(42, 27, 7, '#d42b45', '#ffd86b') + petals(30, 42, 6, '#d42b45', '#ffd86b') + petals(40, 53, 7, '#d42b45', '#ffd86b') + `<circle cx="14" cy="49" r="2.400" fill="#d42b45"/><circle cx="33" cy="30" r="2.200" fill="#d42b45"/>`,
+  line('M25 62C22 50 16 42 7 38M25 62C24 50 22 38 20 30M25 62C28 50 36 44 44 42M25 62c1-9 5-18 9-24', '#2f8f4e', 2.8) + [[33, 28], [41, 37], [22, 41]].map(([x, y]) => `<g transform="translate(${x} ${y})">${ring(5, 4, (a, b, t) => `<ellipse rx="2" ry="4.200" transform="translate(${a} ${b}) rotate(${t})" fill="#9a5bc4"/>`)}<circle r="1.900" fill="#ffd86b"/></g>`).join(''),
+  line('M29 62C29 52 28 46 29 38M19 62c0-6 0-9-3-13', '#2f8f4e', 2.4) + leaf(29, 54, 13, -25, '#3f9b5a') + leaf(28, 57, 12, 205, '#3f9b5a') + rays(31, 33, 13, '#f0b323', '#c97a12', 16) + rays(14, 47, 8, '#f6cb55', '#c97a12', 12),
+  [[17, 0], [27, 1], [37, 0]].map(([x, k]) => `<path d="M${x} 62V${k ? 22 : 30}" stroke="#2f8f4e" stroke-width="3.600"/><path d="M${x - 2.6} ${k ? 34 : 41}h5.200M${x - 2.6} ${k ? 48 : 53}h5.200" stroke="#145a30" stroke-width="1.500"/>`).join('') + leaf(27, 24, 15, -28, '#3f9b5a') + leaf(27, 25, 13, 20, '#2c8049') + leaf(17, 32, 12, 200, '#3f9b5a') + leaf(17, 34, 11, 160, '#2c8049') + leaf(37, 42, 11, 30, '#3f9b5a') + leaf(17, 46, 10, 215, '#3f9b5a'),
+];
+function face(t) {
+  if (t >= 34) { const i = t - 34, red = i < 4; return `<rect x="4" y="4" width="42" height="58" rx="4" fill="${red ? '#e2f1f8' : '#e9f4dd'}"/>${FLOWER[i]}${ch('春夏秋冬梅蘭菊竹'[i], 13, 14, 19, red ? R : K, 30)}`; }
+  if (t === 33) return `<g fill="none" stroke="${B}"><rect x="8" y="8" width="34" height="50" rx="1" stroke-width="2.800"/><rect x="13" y="13" width="24" height="40" stroke-width="1.300"/><path d="M8 20h5M37 20h5M8 46h5M37 46h5M18 8v5M32 8v5M18 53v5M32 53v5" stroke-width="1.300"/></g>`;
+  if (t >= 27) return ch('東南西北中發'[t - 27], 25, 33, t === 31 ? 46 : 45, t === 31 ? R : t === 32 ? G : INK, 26);
+  const n = t % 9;
+  return t < 9 ? ch('一二三四伍六七八九'[n], 25, 18, 25, INK, 30) + ch('萬', 25, 46, 29, R, 24) : t < 18 ? PIN[n] : SOU[n];
 }
+const body = joker => `<rect x="1" y="7" width="48" height="64" rx="6.500" fill="${joker ? '#a86a00' : '#0d6b41'}"/><rect x="1" y="4" width="48" height="63.500" rx="6.500" fill="${joker ? '#e3b64a' : '#ded5bd'}"/><rect x="1" y="1" width="48" height="63.500" rx="6.500" fill="url(#${joker ? 'tg' : 'tw'})" stroke="${joker ? '#cf9c2c' : '#cfc6ae'}" stroke-width=".8"/>`;
+const STAR = '<path d="M41 2.500l2.200 4.700 5.100.6-3.800 3.500 1 5.100-4.500-2.600-4.500 2.600 1-5.100-3.800-3.500 5.100-.6z" fill="#c97a00" stroke="#fff6d8" stroke-width="1.300" stroke-linejoin="round"/>';
+const symbol = (id, s) => `<symbol id="${id}" viewBox="0 0 50 72">${s}</symbol>`;
+function sprite() {
+  let s = `<defs><linearGradient id="tw" x2=".3" y2="1"><stop stop-color="#fffef9"/><stop offset="1" stop-color="#f7f1e0"/></linearGradient><linearGradient id="tg" x2=".3" y2="1"><stop stop-color="#fff3c4"/><stop offset="1" stop-color="#ffe08a"/></linearGradient></defs>`;
+  for (let t = 0; t < 42; t++) { const f = face(t); s += symbol('t' + t, body(false) + f) + symbol('j' + t, body(true) + f + STAR); }
+  s += symbol('tback', `<rect x="1" y="7" width="48" height="64" rx="6.500" fill="#ded5bd"/><rect x="1" y="1" width="48" height="65" rx="6.500" fill="#0f8a53"/><rect x="5" y="5" width="40" height="57" rx="4" fill="none" stroke="#5fc394" stroke-width="1.500"/>`);
+  const el = document.createElement('div'); el.innerHTML = `<svg width="0" height="0" style="position:absolute" aria-hidden="true">${s}</svg>`;
+  document.body.prepend(el.firstChild);
+}
+sprite();
+/** t: tile type, or 'back'. joker: draw it as a joker (gold). 'red' / 'black' stand for a flower joker. */
+export const tile = (t, joker = false) => `<svg class="t" viewBox="0 0 50 72" aria-hidden="true"><use href="#${joker ? 'j' : 't'}${t === 'red' ? 34 : t === 'black' ? 38 : t}"/></svg>`;
