@@ -56,23 +56,25 @@ function face(t) {
   const n = t % 9;
   return t < 9 ? ch('一二三四伍六七八九'[n], 25, 18, 25, INK, 30) + ch('萬', 25, 46, 29, R, 24) : t < 18 ? PIN[n] : SOU[n];
 }
-const body = joker => `<rect x="1" y="7" width="48" height="64" rx="6.500" fill="${joker ? '#a86a00' : '#1c4a38'}"/><rect x="1" y="4" width="48" height="63.500" rx="6.500" fill="${joker ? '#e3b64a' : '#ded5bd'}"/><rect x="1" y="1" width="48" height="63.500" rx="6.500" fill="url(#${joker ? 'tg' : 'tw'})" stroke="${joker ? '#cf9c2c' : '#cfc6ae'}" stroke-width=".8"/>`;
+// A tile seen slightly from the front: the face, then the ivory side, then the coloured base. SIDE draws those two lower layers.
+const SIDE = (base, ivory) => `<rect x="1" y="15" width="48" height="66" rx="7" fill="url(#${base})"/><path d="M4 79.300h42" stroke="#000" stroke-opacity=".35" stroke-width="1.600" stroke-linecap="round"/><rect x="1" y="8" width="48" height="64.500" rx="7" fill="url(#${ivory})"/><path d="M2 68.500c1 3 3 4 6 4h34c3 0 5-1 6-4" stroke="#5e5338" stroke-opacity=".55" stroke-width="1" fill="none"/>`;
+const body = joker => `${SIDE(joker ? 'sg' : 'sb', joker ? 'si' : 'sw')}<rect x="1" y="1" width="48" height="63.500" rx="7" fill="url(#${joker ? 'tg' : 'tw'})"/><rect x="1.800" y="1.800" width="46.400" height="61.900" rx="6.300" fill="none" stroke="#fff" stroke-opacity=".9" stroke-width="1.400"/><path d="M2 58c.5 4 3 6 6 6h34c3 0 5.500-2 6-6" stroke="${joker ? '#a87a1c' : '#b3a784'}" stroke-width="1" fill="none"/>`;
 const VEIN = '<path d="M6 24c12-8 18 6 36-6M8 46c10-8 20 8 34-4M14 60c8-6 14 0 26-6" stroke="#8fb8a3" stroke-opacity=".22" stroke-width="2" fill="none"/>';
 const STAR = '<path d="M41 2.500l2.200 4.700 5.100.6-3.800 3.500 1 5.100-4.500-2.600-4.500 2.600 1-5.100-3.800-3.500 5.100-.6z" fill="#c97a00" stroke="#fff6d8" stroke-width="1.300" stroke-linejoin="round"/>';
-const symbol = (id, s) => `<symbol id="${id}" viewBox="0 0 50 72">${s}</symbol>`;
+const symbol = (id, s) => `<symbol id="${id}" viewBox="0 0 50 82">${s}</symbol>`;
 function sprite() {
-  let s = `<defs><linearGradient id="tw" x2=".3" y2="1"><stop stop-color="#fffef9"/><stop offset="1" stop-color="#f7f1e0"/></linearGradient><linearGradient id="tg" x2=".3" y2="1"><stop stop-color="#fff3c4"/><stop offset="1" stop-color="#ffe08a"/></linearGradient><linearGradient id="tb" x2=".4" y2="1"><stop stop-color="#3b6b56"/><stop offset=".5" stop-color="#234c3b"/><stop offset="1" stop-color="#173528"/></linearGradient></defs>`;
+  let s = `<defs><linearGradient id="tw" x2=".3" y2="1"><stop stop-color="#fffef9"/><stop offset="1" stop-color="#f7f1e0"/></linearGradient><linearGradient id="tg" x2=".3" y2="1"><stop stop-color="#fff3c4"/><stop offset="1" stop-color="#ffe08a"/></linearGradient><linearGradient id="tb" x2=".4" y2="1"><stop stop-color="#3b6b56"/><stop offset=".5" stop-color="#234c3b"/><stop offset="1" stop-color="#173528"/></linearGradient><linearGradient id="sw" x2="0" y2="1"><stop offset=".86" stop-color="#efe6cf"/><stop offset="1" stop-color="#b9ab86"/></linearGradient><linearGradient id="si" x2="0" y2="1"><stop offset=".86" stop-color="#f3cf6d"/><stop offset="1" stop-color="#b98a28"/></linearGradient><linearGradient id="sb" x2="0" y2="1"><stop offset=".86" stop-color="#2f9468"/><stop offset="1" stop-color="#0f4430"/></linearGradient><linearGradient id="sg" x2="0" y2="1"><stop offset=".86" stop-color="#cf8420"/><stop offset="1" stop-color="#7a4300"/></linearGradient></defs>`;
   for (let t = 0; t < 42; t++) { const f = face(t); s += symbol('t' + t, body(false) + f) + symbol('j' + t, body(true) + f + STAR); }
-  s += symbol('tback', `<rect x="1" y="7" width="48" height="64" rx="6.500" fill="#ded5bd"/><rect x="1" y="1" width="48" height="63.500" rx="6.500" fill="url(#tb)"/>${VEIN}`);
-  s += symbol('tup', `<rect x="1" y="1" width="48" height="22" rx="5" fill="#efe8d5"/><rect x="1" y="10" width="48" height="61" rx="5" fill="url(#tb)"/>${VEIN}<path d="M4 11h42" stroke="#7ea893" stroke-width="1.500"/>`);
+  s += symbol('tback', `${SIDE('sw', 'sb')}<rect x="1" y="1" width="48" height="63.500" rx="7" fill="url(#tb)"/>${VEIN}`);
+  s += symbol('tup', `<rect x="1" y="1" width="48" height="30" rx="5" fill="#f4eddb"/><rect x="1" y="9" width="48" height="24" rx="4" fill="#3f8a68"/><rect x="1" y="17" width="48" height="64" rx="5" fill="url(#tb)"/>${VEIN}<path d="M4 18h42" stroke="#7ea893" stroke-width="1.500"/>`);
   const el = document.createElement('div'); el.innerHTML = `<svg width="0" height="0" style="position:absolute" aria-hidden="true">${s}</svg>`;
   document.body.prepend(el.firstChild);
 }
 sprite();
 /** t: tile type, or 'back'. joker: draw it as a joker (gold). 'red' / 'black' stand for a flower joker. */
-export const tile = (t, joker = false) => `<svg class="t" viewBox="0 0 50 72" aria-hidden="true"><use href="#${joker ? 'j' : 't'}${t === 'red' ? 34 : t === 'black' ? 38 : t}"/></svg>`;
+export const tile = (t, joker = false) => `<svg class="t" viewBox="0 0 50 82" aria-hidden="true"><use href="#${joker ? 'j' : 't'}${t === 'red' ? 34 : t === 'black' ? 38 : t}"/></svg>`;
 /** The far player's tiles, seen from behind. */
-export const standing = n => '<svg class="t" viewBox="0 0 50 72" aria-hidden="true"><use href="#tup"/></svg>'.repeat(n);
+export const standing = n => '<svg class="t" viewBox="0 0 50 82" aria-hidden="true"><use href="#tup"/></svg>'.repeat(n);
 const lean = (n, side, w, pitch, slant, block) => { // a row running towards the viewer, leaning with the table's edge
   const W = w + slant * n + 2;
   return Array.from({ length: n }, (_, i) => block(side === 'l' ? W - w - 1 - i * slant : 1 + i * slant, i * pitch + 1)).join('');

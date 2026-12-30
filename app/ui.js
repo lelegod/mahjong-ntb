@@ -126,8 +126,8 @@ const mineNow = (p, g) => { // points already in my hand, paid out only with a w
 const seat = (p, m, on) => `<div class="seat ${on ? 'on' : ''} ${p.dead ? 'dead' : ''}" aria-label="${NICK[p.seat]}, ${WINDS[p.wind]}, skor ${live(p, m)}"><small>${WINDS[p.wind]}</small><em>${sign(live(p, m))}</em></div>${p.seat || p.dead ? '' : mineNow(p, m.g)}`;
 const SEGS = ['abcdef', 'bc', 'abged', 'abgcd', 'fgbc', 'afgcd', 'afgedc', 'abc', 'abcdefg', 'abcdfg'];
 const SEG = { a: 'M3 1h14l-3 3H6z', b: 'M18 2v14l-3-3V5z', c: 'M18 18v14l-3-3v-8z', d: 'M3 33h14l-3-3H6z', e: 'M2 18v14l3-3v-8z', f: 'M2 2v14l3-3V5z', g: 'M3 17l2-1.500h10l2 1.500-2 1.500H5z' };
-/** A number on a red LED counter. */
-const led = n => [...String(n).padStart(2, '0')].map(x => `<svg viewBox="0 0 20 34" aria-hidden="true">${Object.entries(SEG).map(([k, d]) => `<path d="${d}" fill="${SEGS[x].includes(k) ? '#ff2a12' : '#3a0500'}"/>`).join('')}</svg>`).join('');
+/** A number on the centre display. */
+const led = n => [...String(n).padStart(2, '0')].map(x => `<svg viewBox="0 0 20 34" aria-hidden="true">${Object.entries(SEG).map(([k, d]) => `<path d="${d}" fill="${SEGS[x].includes(k) ? '#a5e8ff' : '#12303a'}"/>`).join('')}</svg>`).join('');
 const hidden = p => p.j + p.c.reduce((a, b) => a + b, 0); // how many tiles a player still holds
 function drawTable() {
   if (!match || location.hash.slice(1) && location.hash !== '#main') return;
