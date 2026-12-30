@@ -158,21 +158,38 @@ function drawTable() {
   view.innerHTML = `<div class="table ${q ? '' : 'wait'}">
   <div class="top"><button data-do="menu" aria-label="Jeda">${icon.pause}</button><div class="info"><b>Main ${m.gameNo + 1} dari ${m.rules.games}</b><b>Sisa <i class="left">${g.wall.length}</i> ubin</b><small>Angin meja: ${WINDS[g.tableWind]}</small></div><div class="joker">Joker ${tile(g.joker, true)}</div></div>
   <div class="north">${seat(P[2], m, now === 2)}${extra(P[2])}</div>
-  <div class="board"><div class="side">${seat(P[3], m, now === 3)}${extra(P[3])}</div>
-    <div class="pool">${river(P[2], g, 'n')}${river(P[3], g, 'w')}${q?.type === 'claim' ? `<div class="big">${tile(q.t)}</div>`
-      : `<div class="dial">${now >= 0 ? `<svg class="d${now}" viewBox="0 0 56 56" aria-hidden="true"><path d="M20 6h16v22h12L28 51 8 28h12z" fill="currentColor"/></svg>` : ''}</div>`}${river(P[1], g, 'e')}${river(me, g, 's')}</div>
-    <div class="side">${seat(P[1], m, now === 1)}${extra(P[1])}</div></div>
+  <div class="board">
+    <div class="flank l a">${seat(P[3], m, now === 3)}</div>${river(P[2], g, 'n')}<div class="flank r a">${seat(P[1], m, now === 1)}</div>
+    <div class="mid">${river(P[3], g, 'w')}${q?.type === 'claim' ? `<div class="big">${tile(q.t)}</div>`
+      : `<div class="dial">${now >= 0 ? `<svg class="d${now}" viewBox="0 0 56 56" aria-hidden="true"><path d="M20 6h16v22h12L28 51 8 28h12z" fill="currentColor"/></svg>` : ''}</div>`}${river(P[1], g, 'e')}</div>
+    <div class="flank l b">${extra(P[3])}</div>${river(me, g, 's')}<div class="flank r b">${extra(P[1])}</div></div>
   <div class="say" role="status"><b>${big}</b></div>
   <div class="act ${b.split('<button').length > 5 ? 'many' : ''}">${b}</div>
   <div class="mine">${seat(me, m, now === 0)}${melds(me)}${manual ? `<button data-do="sort" aria-label="Urutkan ubin">${icon.sort}</button>` : ''}${right}</div>
   <div class="rack">${timed && q ? '<div class="clock"><i></i></div>' : ''}
     <div class="hand">${arr.map((t, i) => `<button data-i="${i}" aria-label="${t === 'J' ? 'Joker' : label(t)}${i === newest ? ', ubin baru' : ''}" aria-disabled="${q?.type !== 'turn' || t === 'J'}" class="${i === sel ? 'sel' : ''} ${i === newest ? 'newest' + (fresh ? ' new' : '') : ''}">${t === 'J' ? tile(g.joker, true) : tile(t)}</button>`).join('')}</div></div>
   ${shout ? `<div class="shout s${shout.seat} ${shout.bad ? 'bad' : ''}" role="status">${shout.text}</div>` : ''}</div>`;
-  // a crowded table (many sets, many discards) gets smaller discards instead of running off the screen
-  const el = view.firstElementChild;
-  for (let d = parseFloat(getComputedStyle(el).getPropertyValue('--d')); d > 11 && view.scrollHeight > view.clientHeight + 1; d--) el.style.setProperty('--d', d - 1 + 'px');
+  fit();
   shout = null; drop = false;
 }
+/** Makes the discards as large as the screen allows. Within one game they only ever get smaller, so the table does not jump about. */
+let step = 0, sizeFor = '';
+function fit() {
+  const el = $('.table'), board = $('.board'); if (!el) return;
+  const key = [innerWidth, innerHeight, match.cfg.seed, match.gameNo].join();
+  if (key !== sizeFor) { sizeFor = key; step = 0; }
+  el.style.removeProperty('--m');
+  const base = parseInt(getComputedStyle(el).getPropertyValue('--m')), sizes = []; // [discards, other players' sets]
+  for (let d = 46; d >= 22; d--) sizes.push([d, base]);
+  for (let m = base - 1; m >= 13; m--) sizes.push([22, m]);
+  for (let d = 21; d >= 11; d--) sizes.push([d, 13]);
+  for (; ; step++) {
+    const [d, m] = sizes[step]; el.style.setProperty('--d', d + 'px'); el.style.setProperty('--m', m + 'px');
+    if (step === sizes.length - 1 || view.scrollHeight <= view.clientHeight + 1 && board.scrollWidth <= board.clientWidth) return;
+  }
+}
+addEventListener('resize', () => { if (match) fit(); });
+document.fonts?.ready.then(() => { sizeFor = ''; if (match) fit(); });
 addEventListener('pointerdown', wake, true);
 view.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
