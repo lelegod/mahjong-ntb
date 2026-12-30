@@ -1,6 +1,6 @@
 // Newest version when online, last saved copy when offline.
-const NAME = 'majiang-108-v14';
-const FILES = ['./', 'style.css', 'ui.js', 'match.js', 'tile-art.js', 'glyphs.js', 'art.js', 'sound.js', 'sim-worker.js', 'manifest.webmanifest', 'icon.svg', 'data/analysis.json',
+const NAME = 'majiang-108-v15';
+const FILES = ['./', 'style.css', 'ui.js', 'match.js', 'tile-art.js', 'glyphs.js', 'faces.webp', 'art.js', 'sound.js', 'sim-worker.js', 'manifest.webmanifest', 'icon.svg', 'data/analysis.json',
   ...['tiles', 'rules', 'score', 'distance', 'game', 'bots', 'sim'].map(f => `engine/${f}.js`)];
 self.addEventListener('install', e => e.waitUntil(caches.open(NAME).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
