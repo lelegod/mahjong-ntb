@@ -26,7 +26,7 @@ const TABLES = {
 const NICK = ['Anda', 'Kanan', 'Seberang', 'Kiri'];
 const set = { table: 'campur', level: 'lanjutan', mode: 'latihan', speed: 550, sound: true, ...store.get('set', {}) };
 setSound(set.sound);
-let match = null, playing = false, timer = 0, clock = 0, sel = -1, coach = store.get('coach', false), shout = null, drop = false, moved = '';
+let match = null, playing = false, timer = 0, clock = 0, sel = -1, coach = store.get('coach', false), shout = null, drop = false, moved = '', beat = ''; // beat: the move being shown right now
 let analysis = null;
 let arr = [], manual = false, drag = null, pending = false, touched = 0, dropped = null; // dropped: the turn whose new tile has been animated; arr: the hand as shown, 'J' = joker
 
@@ -55,13 +55,13 @@ function loop() {
   clearTimeout(timer);
   if (!playing || !match) return;
   const s = match.advance();
-  if (s === 'you') { moved = ''; sel = -1; if (match.q.type === 'turn') play('turn'); drawTable(); startClock(); return; }
-  if (s === 'end') { moved = ''; drawTable(); timer = setTimeout(finishGame, set.speed ? 1000 : 0); return; }
+  if (s === 'you') { moved = beat = ''; sel = -1; if (match.q.type === 'turn') play('turn'); drawTable(); startClock(); return; }
+  if (s === 'end') { moved = beat = ''; drawTable(); timer = setTimeout(finishGame, set.speed ? 1000 : 0); return; }
   pace();
 }
 /** Shows a move for a moment before the next player acts. */
 function pace() {
-  const kind = moved; moved = '';
+  const kind = moved; moved = ''; if (kind) beat = kind;
   if (kind && !match.step.done) drawTable();
   if (kind && set.speed && !match.step.done) timer = setTimeout(loop, set.speed * (kind === 'discard' ? 1 : 1.7)); else queueMicrotask(loop);
 }
@@ -111,12 +111,13 @@ function tapTile(i) {
 const throwAt = i => { const t = arr[i]; if (manual) arr.splice(i, 1); act({ a: 'discard', t }); };
 const meldTiles = m => (m.k === 'chi' ? [m.t, m.t + 1, m.t + 2] : Array(m.k === 'kang' ? 4 : 3).fill(m.t)).map((t, i) => m.concealed && (i === 0 || i === 3) ? tile('back') : tile(t)).join('');
 const melds = p => `<div class="melds">${p.melds.map(m => `<span>${meldTiles(m)}</span>`).join('')}${p.flowers.length ? `<span class="fl">${p.flowers.map(t => tile(t)).join('')}</span>` : ''}</div>`;
+/** One player's discards, in a box in front of them. Long games get more, smaller columns so the box keeps its size. */
 const river = (p, g, side) => {
-  const last = g.last && !g.over && g.last.from === p.seat ? p.discards.length - 1 : -1;
-  return `<div class="river ${side}">${p.discards.map((t, i) => t < 0 ? '' : `<span class="${i === last ? 'new' + (drop ? ' drop' : '') : ''}">${tile(t)}</span>`).join('')}</div>`;
+  const last = g.last && !g.over && g.last.from === p.seat ? p.discards.length - 1 : -1, n = p.discards.filter(t => t >= 0).length;
+  return `<div class="river ${side} ${n > (side === 'n' || side === 's' ? 16 : 9) ? 'many' : ''}">${p.discards.map((t, i) => t < 0 ? '' : `<span class="${i === last ? 'new' + (drop ? ' drop' : '') : ''}">${tile(t)}</span>`).join('')}</div>`;
 };
 const botKey = (m, s, open) => s === 0 ? 'you' : m.cfg.hidden && !open ? 'hidden' : m.cfg.bots[s - 1];
-const seat = (p, m, on) => `<div class="seat ${on ? 'on' : ''} ${p.dead ? 'dead' : ''}" aria-label="${NICK[p.seat]}, ${WINDS[p.wind]}, skor ${m.scores[p.seat]}">${av(botKey(m, p.seat))}<em>${m.scores[p.seat]}</em><small class="${p.wind ? '' : 'dealer'}">${WINDS[p.wind]}</small></div>`;
+const seat = (p, m, on) => `<div class="seat ${on ? 'on' : ''} ${p.dead ? 'dead' : ''}" aria-label="${NICK[p.seat]}, ${WINDS[p.wind]}, skor ${m.scores[p.seat]}">${av(botKey(m, p.seat))}<small>${p.seat ? WINDS[p.wind] : 'Anda'}</small><em>${p.seat ? '' : WINDS[p.wind] + ' '}${sign(m.scores[p.seat])}</em></div>`;
 function hintText(o) {
   if (o.a === 'zimo' || o.a === 'hu') return 'Menang!';
   const what = { discard: '', pass: 'Lewat', chi: 'CHI', pong: 'PONG', kang: 'KANG' }[o.a];
@@ -128,41 +129,54 @@ function drawTable() {
   if (drag?.ghost) { pending = true; return; } // do not pull the tile out from under the finger
   document.body.classList.add('playing');
   const m = match, g = m.g, P = g.players, me = P[0], q = m.q, train = m.cfg.mode === 'latihan';
-  const now = q ? 0 : g.over ? -1 : m.step.value?.type === 'turn' ? m.step.value.seat : g.last ? g.last.from : g.dealer;
+  const said = q?.type === 'claim' || beat === 'discard' && !g.over; // someone has just thrown a tile
+  const now = g.over ? -1 : said ? g.last.from : q ? 0 : m.step.value?.type === 'turn' ? m.step.value.seat : g.last ? g.last.from : g.dealer;
   const tip = q && train && coach && !me.dead ? m.advice()[0] : null;
   const drawn = q?.type === 'turn' && me.last >= 0 && me.last < 34;
   arrange(me, drawn);
   const fresh = drawn && dropped !== q; // redraws within a turn must not replay the drop
   if (fresh) dropped = q;
+  // what is happening, in one line, with what to do under it
+  const name = s => s ? WINDS[P[s].wind] : 'Anda';
+  const big = me.dead && !said ? 'Tangan mati' : g.over ? '' : said ? `${name(g.last.from)} membuang ${label(g.last.t)}` : now === 0 ? 'Giliran Anda' : `Giliran ${name(now)}`;
+  const sub = tip ? icon.bulb + hintText(tip) : me.dead ? 'Tidak bisa menang di permainan ini' : q?.type === 'claim' ? 'Ambil atau lewat?' : q ? 'Pilih 1 ubin untuk dibuang'
+    : me.passed ? 'HU ditutup dulu' : store.get('moved', false) ? '' : 'Geser ubin untuk menyusun';
   let b = '';
-  const win = (s, name, a) => `<button class="go" data-do="${a}" ${train && !q.canWin ? 'disabled' : ''}>${name}${train ? ` ${s.points}${q.canWin ? '' : ` / ${m.rules.minPoints}`}` : ''}</button>`;
+  const set3 = (ts, got) => { const k = ts.indexOf(got); return `<span>${ts.map((t, i) => `<i class="${i === k ? 'got' : ''}">${tile(t)}</i>`).join('')}</span>`; };
+  const win = (s, name, a) => `<button class="go" data-do="${a}" ${train && !q.canWin ? 'disabled' : ''}>${name}${train ? `<small>${q.canWin ? `${s.points} poin` : `${s.points} dari ${m.rules.minPoints} poin`}</small>` : ''}</button>`;
+  const lit = []; // the tiles in the hand that a call would use
   if (q?.type === 'claim') {
     if (q.hu) b += win(q.hu, 'HU', 'hu');
-    if (q.kang) b += '<button class="kang" data-do="kang">KANG</button>';
-    if (q.pong) b += '<button class="pong" data-do="pong">PONG</button>';
-    for (const s of q.chi) b += `<button class="chi" data-do="chi" data-s="${s}">CHI<span>${[s, s + 1, s + 2].map(t => tile(t)).join('')}</span></button>`;
+    if (q.kang) b += `<button class="kang" data-do="kang">KANG${set3(Array(4).fill(q.t), q.t)}</button>`;
+    if (q.pong) b += `<button class="pong" data-do="pong">PONG${set3(Array(3).fill(q.t), q.t)}</button>`;
+    for (const s of q.chi) { const ts = [s, s + 1, s + 2]; b += `<button class="chi" data-do="chi" data-s="${s}">CHI${set3(ts, q.t)}</button>`; for (const t of ts) if (t !== q.t && !lit.includes(t)) lit.push(t); }
+    if (!lit.length && (q.pong || q.kang)) lit.push(...Array(q.kang ? 3 : 2).fill(q.t));
     b += '<button data-do="pass">Lewat</button>';
   } else if (q) {
     if (q.zimo) b += win(q.zimo, 'ZI-MO', 'zimo');
-    for (const k of q.kangs) b += `<button class="kang chi" data-do="kang" data-t="${k.t}">KANG<span>${tile(k.t)}</span></button>`;
-    if (sel >= 0) b += '<button class="go" data-do="throw">Buang</button>';
+    for (const k of q.kangs) b += `<button class="kang" data-do="kang" data-t="${k.t}">KANG${set3([k.t], -1)}</button>`;
+    if (sel >= 0) b += `<button class="go throw" data-do="throw">Buang ${tile(arr[sel])}</button>`;
   }
-  if (tip && (q.type === 'claim' || !b)) b = (q.type === 'claim' ? '' : `<span class="hint" role="status">${icon.bulb}${hintText(tip)}</span>`) + b;
-  if (!b && q && !me.dead && !store.get('moved', false)) b = '<span class="hint">Geser ubin untuk menyusun</span>';
-  if (!b && me.dead) b = '<span class="hint">Tangan mati</span>'; else if (!b && me.passed && !q) b = '<span class="hint">HU ditutup dulu</span>';
+  const litAt = arr.map(t => { const i = lit.indexOf(t); if (i < 0) return false; lit.splice(i, 1); return true; });
   const right = q?.type === 'turn' && !train ? `<button data-do="extend" aria-label="Tambah 15 detik, sisa ${m.ext?.[m.gameNo] ?? 2}" ${m.ext?.[m.gameNo] === 0 ? 'disabled' : ''}>${icon.clock}</button>`
     : train ? `<button data-do="coach" class="${coach ? 'lit' : ''}" aria-label="Saran" aria-pressed="${coach}">${icon.bulb}</button>` : '';
+  const newest = drawn ? arr.lastIndexOf(me.last) : -1, extra = p => p.melds.length || p.flowers.length ? melds(p) : '';
   view.innerHTML = `<div class="table ${q ? '' : 'wait'}">
-  <div class="top"><button data-do="menu" aria-label="Jeda">${icon.pause}</button><div class="pips" aria-label="Permainan ${m.gameNo + 1} dari ${m.rules.games}">${Array.from({ length: m.rules.games }, (_, i) => `<i class="${i < m.gameNo ? 'done' : i === m.gameNo ? 'now' : ''}"></i>`).join('')}</div><div class="joker">Joker ${tile(g.joker, true)}</div></div>
-  <div class="north">${seat(P[2], m, now === 2)}${P[2].melds.length || P[2].flowers.length ? melds(P[2]) : ''}</div>
-  <div class="board"><div class="side">${seat(P[3], m, now === 3)}${melds(P[3])}</div>
-    <div class="pool">${river(P[2], g, 'n')}${river(P[3], g, 'w')}<div class="dial"><b>${g.wall.length}</b><span>${WINDS[g.tableWind]}</span>${now >= 0 ? `<i class="d${now}"></i>` : ''}</div>${river(P[1], g, 'e')}${river(me, g, 's')}</div>
-    <div class="side">${seat(P[1], m, now === 1)}${melds(P[1])}</div></div>
-  <div class="me">${!train && q ? '<div class="clock"><i></i></div>' : ''}<div class="act ${q?.chi?.length > 1 ? 'many' : ''}">${b}</div>
-    ${tip && q.type === 'claim' ? `<div class="act" style="min-height:0"><span class="hint" role="status">${icon.bulb}${hintText(tip)}</span></div>` : ''}
-    <div class="mine">${seat(me, m, now === 0)}${melds(me)}${manual ? `<button data-do="sort" aria-label="Urutkan ubin">${icon.sort}</button>` : ''}${right}</div>
-    <div class="hand">${arr.map((t, i) => `<button data-i="${i}" aria-label="${t === 'J' ? 'Joker' : label(t)}" aria-disabled="${q?.type !== 'turn' || t === 'J'}" class="${i === sel ? 'sel' : ''} ${tip?.a === 'discard' && arr.indexOf(tip.t) === i ? 'tip' : ''} ${fresh && i === arr.lastIndexOf(me.last) ? 'new' : ''}">${t === 'J' ? tile(g.joker, true) : tile(t)}</button>`).join('')}</div></div>
+  <div class="top"><button data-do="menu" aria-label="Jeda">${icon.pause}</button><div class="info"><b>Main ${m.gameNo + 1} dari ${m.rules.games}</b><b>Sisa <i class="left">${g.wall.length}</i> ubin</b><small>Angin meja: ${WINDS[g.tableWind]}</small></div><div class="joker">Joker ${tile(g.joker, true)}</div></div>
+  <div class="north">${seat(P[2], m, now === 2)}<div><div class="backs">${tile('back').repeat(Math.max(1, 13 - 3 * P[2].melds.length))}</div>${extra(P[2])}</div></div>
+  <div class="board"><div class="side">${seat(P[3], m, now === 3)}${extra(P[3])}</div>
+    <div class="pool">${river(P[2], g, 'n')}${river(P[3], g, 'w')}${q?.type === 'claim' ? `<div class="big">${tile(q.t)}</div>`
+      : `<div class="dial">${now >= 0 ? `<svg class="d${now}" viewBox="0 0 56 56" aria-hidden="true"><path d="M20 6h16v22h12L28 51 8 28h12z" fill="currentColor"/></svg>` : ''}</div>`}${river(P[1], g, 'e')}${river(me, g, 's')}</div>
+    <div class="side">${seat(P[1], m, now === 1)}${extra(P[1])}</div></div>
+  <div class="say" role="status"><b>${big}</b><span>${sub}</span></div>
+  <div class="act ${b.split('<button').length > 5 ? 'many' : ''}">${b}</div>
+  <div class="mine">${seat(me, m, now === 0)}${melds(me)}${manual ? `<button data-do="sort" aria-label="Urutkan ubin">${icon.sort}</button>` : ''}${right}</div>
+  <div class="rack">${!train && q ? '<div class="clock"><i></i></div>' : ''}
+    <div class="hand">${arr.map((t, i) => `<button data-i="${i}" aria-label="${t === 'J' ? 'Joker' : label(t)}${i === newest ? ', ubin baru' : ''}" aria-disabled="${q?.type !== 'turn' || t === 'J'}" class="${i === sel ? 'sel' : ''} ${litAt[i] ? 'use' : ''} ${tip?.a === 'discard' && arr.indexOf(tip.t) === i ? 'tip' : ''} ${i === newest ? 'newest' + (fresh ? ' new' : '') : ''}">${t === 'J' ? tile(g.joker, true) : tile(t)}</button>`).join('')}</div></div>
   ${shout ? `<div class="shout s${shout.seat} ${shout.bad ? 'bad' : ''}" role="status">${shout.text}</div>` : ''}</div>`;
+  // a crowded table (many sets, many discards) gets smaller discards instead of running off the screen
+  const el = view.firstElementChild;
+  for (let d = parseFloat(getComputedStyle(el).getPropertyValue('--d')); d > 11 && view.scrollHeight > view.clientHeight + 1; d--) el.style.setProperty('--d', d - 1 + 'px');
   shout = null; drop = false;
 }
 addEventListener('pointerdown', wake, true);
@@ -263,7 +277,7 @@ function home() {
   view.innerHTML = `<div class="title"><div class="logo"><div class="fan">${[31, 13, 4, 18, 32].map((t, i) => `<i style="transform:translateY(${Math.abs(i - 2) * 9}px) rotate(${(i - 2) * 9}deg)">${tile(t, i === 2)}</i>`).join('')}</div><h1>Majiang<br><b>108</b></h1></div>
   <div class="tables" role="group" aria-label="Lawan">${Object.entries(TABLES).map(([k, t]) => `<button data-do="set" data-k="table" data-v="${k}" class="${set.table === k ? 'on' : ''}" aria-pressed="${set.table === k}"><span class="trio">${t.show.map(av).join('')}</span>${t.name}</button>`).join('')}</div>
   <div class="pair">${seg('level', [['pemula', 'Pemula'], ['lanjutan', 'Min. 5']])}${seg('mode', [['latihan', 'Latihan'], ['tanding', 'Tanding']])}</div>
-  <div>${saved ? `<button class="go big" data-do="resume">${icon.play}Lanjutkan</button><button data-do="start" style="width:100%;margin-top:10px">Babak baru</button>` : `<button class="go big" data-do="start">${icon.play}Main</button>`}</div></div>`;
+  <div>${saved ? `<button class="go big" data-do="resume">${icon.play}<span>Lanjutkan<small>Main ${Math.max(1, saved.answers?.length || 1)} dari 8, ubin yang sama</small></span></button><button data-do="start" style="width:100%;margin-top:10px">Babak baru, ubin diacak</button>` : `<button class="go big" data-do="start">${icon.play}Main</button>`}</div></div>`;
 }
 const handlers = {
   menu, sort() { manual = false; drawTable(); }, extend() { match.extend?.(); }, coach() { coach = !coach; store.set('coach', coach); drawTable(); },
